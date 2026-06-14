@@ -1,0 +1,11 @@
+[
+  {"order_id": "ORD-1001", "email": "alice@example.com", "status": "delivered",
+   "delivered_days_ago": 5,  "items": ["The Pragmatic Programmer"], "total": 39.99,
+   "tracking": "1Z-AAA-111", "carrier": "UPS"},
+  {"order_id": "ORD-1002", "email": "alice@example.com", "status": "in_transit",
+   "ordered_days_ago": 2, "eta_days": 3, "items": ["Designing Data-Intensive Applications"],
+   "total": 54.00, "tracking": "1Z-AAA-222", "carrier": "UPS"},
+  {"order_id": "ORD-2001", "email": "bob@example.com", "status": "delivered",
+   "delivered_days_ago": 45, "items": ["Clean Code"], "total": 31.50,
+   "tracking": "1Z-BBB-333", "carrier": "FedEx"}
+]
