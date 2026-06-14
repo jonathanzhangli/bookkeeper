@@ -23,6 +23,10 @@ class SessionState:
     # Set once an eligible return has been proposed and is awaiting confirmation:
     # {"order_id": ..., "reason": ...}. Gates the create_return write.
     proposed_return: Optional[dict] = None
+    # Tool results accumulated across the session. The supervisor grounds against
+    # this (not just the current turn) so facts a tool established on an earlier
+    # turn — e.g. item/price from find_orders — still count as grounded.
+    evidence: list[dict] = field(default_factory=list)
 
     def merge_slots(self, new: dict[str, Any]) -> None:
         """Merge extracted slots, never overwriting a filled slot with an empty one."""

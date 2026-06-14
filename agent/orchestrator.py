@@ -76,13 +76,18 @@ def handle_turn(session_id: str, message: str) -> dict[str, Any]:
     state.last_intent = intent
     draft, tool_calls, evidence = handlers.run(intent, state, guard.injection)
 
+    # Accumulate this turn's tool results so the supervisor grounds against every
+    # fact the agent has gathered this session (bounded to keep the prompt small).
+    state.evidence.extend(evidence)
+    state.evidence = state.evidence[-15:]
+
     # Output supervisor: grounding + scope, one stricter retry, else escalate.
-    verdict = supervisor.check(draft, evidence)
+    verdict = supervisor.check(draft, state.evidence)
     status = "Grounded"
     if not (verdict["grounded"] and verdict["on_scope"]):
         strict_system = handlers._system_for(intent, state, guard.injection) + prompts.STRICT_RETRY
         retry = llm.complete_text(llm.HANDLER_MODEL, strict_system, state.messages)
-        verdict_retry = supervisor.check(retry, evidence)
+        verdict_retry = supervisor.check(retry, state.evidence)
         if verdict_retry["grounded"] and verdict_retry["on_scope"]:
             draft, verdict = retry, verdict_retry
         else:
