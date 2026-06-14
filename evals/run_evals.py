@@ -40,7 +40,9 @@ def _run_case(case: dict) -> tuple[bool, list[str]]:
         tool_names.extend(c["name"] for c in result["tool_calls"])
         escalated = escalated or result["status"] == "Escalated"
 
-    blob = " ".join(replies).lower()
+    # Normalize Unicode dashes (the model often renders "5-7" as "5–7") so
+    # substring assertions match on content, not punctuation.
+    blob = " ".join(replies).lower().replace("–", "-").replace("—", "-")
     expect = case.get("expect", {})
     fails: list[str] = []
 
