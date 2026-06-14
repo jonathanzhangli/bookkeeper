@@ -1,0 +1,54 @@
+"""FastAPI backend: serves the chat widget and the POST /chat turn endpoint.
+
+The web UI's right-hand panel surfaces the routed intent,
+each tool call with arguments, and the supervisor's Grounded/Escalated chip, so
+the architecture is visible.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from agent.memory import STORE
+from agent.orchestrator import handle_turn
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+app = FastAPI(title="Bookly Support Agent")
+
+
+class ChatRequest(BaseModel):
+    session_id: str
+    message: str
+
+
+@app.post("/chat")
+def chat(req: ChatRequest) -> dict:
+    """Process one customer turn and return the reply plus the trust panel data."""
+    return handle_turn(req.session_id, req.message)
+
+
+@app.post("/reset")
+def reset(req: ChatRequest) -> dict:
+    """Clear a session so the demo can start fresh."""
+    STORE.reset(req.session_id)
+    return {"ok": True}
+
+
+@app.get("/")
+def index() -> FileResponse:
+    """Serve the single-page chat widget."""
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="0.0.0.0", port=8000)
