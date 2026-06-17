@@ -4,49 +4,379 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Bookly Support</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <style>
+  :root {
+    /* Brand */
+    --violet: #5B4BE3;
+    --violet-hover: #4B3DCB;
+    --violet-grad: linear-gradient(135deg, #6D5EF8 0%, #5B4BE3 100%);
+    --lavender: #C9C2F7;
+    --wash-1: #F4F3FB;
+    --wash-2: #F7F6FC;
+    /* Ink */
+    --ink: #16142B;
+    --ink-2: #4A4763;
+    --muted: #6B6880;
+    /* Surface */
+    --surface: #FFFFFF;
+    --hairline: #ECEAF6;
+    /* Trace (dark) */
+    --trace-bg: #16142B;
+    --trace-inset: #100E22;
+    --trace-label: #C9C2F7;
+    --mint: #34D399;
+    --amber: #F59E0B;
+    /* Radii */
+    --r-card: 20px;
+    --r-bubble: 18px;
+    --r-input: 12px;
+    --r-pill: 999px;
+    /* Shadow */
+    --shadow-soft: 0 8px 30px rgba(91,75,227,.08);
+    --shadow-hair: 0 1px 2px rgba(22,20,43,.04);
+  }
+
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, Segoe UI, Roboto, sans-serif;
-         background: #f3f4f6; color: #111827; }
-  .app { display: flex; height: 100vh; max-width: 1100px; margin: 0 auto; gap: 1px; }
-  .chat { flex: 1.4; display: flex; flex-direction: column; background: #fff; }
-  .panel { flex: 1; background: #0f172a; color: #e2e8f0; padding: 16px;
-           overflow-y: auto; font-size: 13px; }
-  header { padding: 14px 18px; background: #4338ca; color: #fff; font-weight: 600; }
-  header small { display:block; font-weight: 400; opacity: .8; font-size: 12px; }
-  #log { flex: 1; overflow-y: auto; padding: 18px; }
-  .msg { margin: 8px 0; padding: 10px 13px; border-radius: 12px; max-width: 80%;
-         line-height: 1.4; white-space: pre-wrap; }
-  .user { background: #4338ca; color: #fff; margin-left: auto; border-bottom-right-radius: 3px; }
-  .bot  { background: #f1f5f9; color: #111827; border-bottom-left-radius: 3px; }
-  form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #e5e7eb; }
-  input { flex: 1; padding: 11px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; }
-  button { padding: 11px 18px; border: 0; border-radius: 8px; background: #4338ca;
-           color: #fff; font-weight: 600; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: default; }
-  .panel h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
-              color: #94a3b8; margin: 0 0 10px; }
-  .turn { border: 1px solid #1e293b; border-radius: 8px; padding: 10px; margin-bottom: 10px; }
-  .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; flex-wrap: wrap; }
-  .tag { background: #1e293b; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
-  .chip { padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-  .grounded { background: #064e3b; color: #6ee7b7; }
-  .escalated { background: #7c2d12; color: #fdba74; }
-  .tool { font-family: ui-monospace, Menlo, monospace; font-size: 12px;
-          background: #020617; border-radius: 6px; padding: 6px 8px; margin-top: 6px;
-          color: #93c5fd; overflow-x: auto; }
-  .tool .res { color: #86efac; }
-  .empty { color: #64748b; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1200px 520px at 50% -180px, rgba(109,94,248,.18), rgba(109,94,248,0) 70%),
+      radial-gradient(900px 480px at 85% -60px, rgba(201,194,247,.30), rgba(201,194,247,0) 65%),
+      linear-gradient(180deg, var(--wash-2) 0%, #FFFFFF 38%, var(--wash-1) 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+  }
+
+  .app {
+    display: flex;
+    width: 100%;
+    max-width: 1160px;
+    height: min(86vh, 760px);
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    box-shadow: var(--shadow-soft), var(--shadow-hair);
+    overflow: hidden;
+  }
+
+  /* ---------- Chat pane ---------- */
+  .chat {
+    flex: 1.45;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--surface);
+  }
+
+  header {
+    padding: 22px 26px;
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand-mark {
+    width: 38px; height: 38px;
+    border-radius: 11px;
+    background: var(--violet-grad);
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-weight: 700;
+    font-size: 18px;
+    box-shadow: var(--shadow-soft);
+    flex-shrink: 0;
+  }
+  .brand-text { line-height: 1.2; }
+  .brand-text .name {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    color: var(--ink);
+  }
+  .brand-text small {
+    display: block;
+    font-weight: 400;
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+  .status-dot {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+  .status-dot i {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--mint);
+    box-shadow: 0 0 0 3px rgba(52,211,153,.18);
+  }
+
+  #log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 26px 26px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    scroll-behavior: smooth;
+  }
+  #log::-webkit-scrollbar { width: 9px; }
+  #log::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 999px; }
+
+  .msg {
+    max-width: 75%;
+    padding: 12px 16px;
+    border-radius: var(--r-bubble);
+    line-height: 1.55;
+    font-size: 14.5px;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    animation: rise .32s cubic-bezier(.2,.7,.3,1) both;
+  }
+  .msg.user {
+    align-self: flex-end;
+    background: var(--violet-grad);
+    color: #fff;
+    border-bottom-right-radius: 5px;
+    box-shadow: var(--shadow-soft);
+  }
+  .msg.bot {
+    align-self: flex-start;
+    background: var(--wash-1);
+    color: var(--ink);
+    border: 1px solid var(--hairline);
+    border-bottom-left-radius: 5px;
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* typing indicator */
+  .typing { display: inline-flex; gap: 5px; align-items: center; padding: 4px 2px; }
+  .typing span {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--lavender);
+    animation: blink 1.3s infinite ease-in-out both;
+  }
+  .typing span:nth-child(2) { animation-delay: .18s; }
+  .typing span:nth-child(3) { animation-delay: .36s; }
+  @keyframes blink {
+    0%, 80%, 100% { transform: scale(.7); opacity: .45; }
+    40% { transform: scale(1); opacity: 1; }
+  }
+
+  /* empty state */
+  .empty-state {
+    margin: auto;
+    text-align: center;
+    max-width: 460px;
+    padding: 20px 12px;
+    animation: rise .4s ease both;
+  }
+  .empty-state .lead {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--ink-2);
+    margin-bottom: 18px;
+    line-height: 1.5;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .chip-starter {
+    border: 1px solid var(--hairline);
+    background: var(--wash-1);
+    color: var(--violet);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 9px 16px;
+    border-radius: var(--r-pill);
+    cursor: pointer;
+    transition: transform .15s ease, box-shadow .15s ease, background .15s ease, border-color .15s ease;
+  }
+  .chip-starter:hover {
+    transform: translateY(-2px);
+    background: #fff;
+    border-color: var(--lavender);
+    box-shadow: var(--shadow-soft);
+  }
+  .chip-starter:focus-visible {
+    outline: none;
+    border-color: var(--violet);
+    box-shadow: 0 0 0 3px rgba(91,75,227,.18);
+  }
+
+  /* input bar */
+  form {
+    display: flex;
+    gap: 10px;
+    padding: 16px 22px 20px;
+    border-top: 1px solid var(--hairline);
+  }
+  input {
+    flex: 1;
+    padding: 13px 16px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-input);
+    font-size: 14.5px;
+    font-family: inherit;
+    color: var(--ink);
+    background: var(--wash-2);
+    transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+  }
+  input::placeholder { color: var(--muted); }
+  input:focus {
+    outline: none;
+    background: #fff;
+    border-color: var(--violet);
+    box-shadow: 0 0 0 3px rgba(91,75,227,.18);
+  }
+  button.send {
+    padding: 13px 24px;
+    border: 0;
+    border-radius: var(--r-pill);
+    background: var(--violet);
+    color: #fff;
+    font-family: inherit;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s ease, transform .1s ease, box-shadow .15s ease;
+    box-shadow: var(--shadow-soft);
+  }
+  button.send:hover { background: var(--violet-hover); }
+  button.send:active { transform: translateY(1px); }
+  button.send:disabled { opacity: .55; cursor: default; box-shadow: none; }
+  button.send:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(91,75,227,.30);
+  }
+
+  /* ---------- Trace pane ---------- */
+  .panel {
+    flex: 1;
+    background: var(--trace-bg);
+    color: #E7E4F6;
+    padding: 22px 20px;
+    overflow-y: auto;
+    min-width: 0;
+  }
+  .panel::-webkit-scrollbar { width: 9px; }
+  .panel::-webkit-scrollbar-thumb { background: rgba(201,194,247,.16); border-radius: 999px; }
+  .panel h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: var(--trace-label);
+    margin: 2px 0 16px;
+    font-weight: 600;
+  }
+  .turn {
+    border: 1px solid rgba(201,194,247,.14);
+    border-radius: 14px;
+    padding: 13px;
+    margin-bottom: 12px;
+    background: rgba(255,255,255,.025);
+    animation: rise .3s ease both;
+  }
+  .row { display: flex; gap: 7px; align-items: center; margin-bottom: 9px; flex-wrap: wrap; }
+  .tag {
+    background: rgba(255,255,255,.08);
+    color: #E7E4F6;
+    padding: 3px 10px;
+    border-radius: var(--r-pill);
+    font-size: 11.5px;
+    font-weight: 500;
+    border: 1px solid rgba(201,194,247,.12);
+  }
+  .chip {
+    padding: 3px 11px;
+    border-radius: var(--r-pill);
+    font-size: 11.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .chip::before {
+    content: "";
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .grounded { background: rgba(52,211,153,.14); color: var(--mint); }
+  .escalated { background: rgba(245,158,11,.16); color: var(--amber); }
+  .tool {
+    font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+    font-size: 12px;
+    background: var(--trace-inset);
+    border: 1px solid rgba(201,194,247,.10);
+    border-radius: 9px;
+    padding: 9px 11px;
+    margin-top: 8px;
+    color: var(--lavender);
+    overflow-x: auto;
+    line-height: 1.5;
+  }
+  .tool .res { color: var(--mint); display: block; margin-top: 3px; }
+  .panel .empty { color: rgba(231,228,246,.5); font-size: 13px; line-height: 1.55; }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 860px) {
+    body { padding: 0; align-items: stretch; }
+    .app {
+      flex-direction: column;
+      height: 100vh;
+      max-width: 100%;
+      border-radius: 0;
+      border: 0;
+    }
+    .chat { flex: 1 1 auto; min-height: 0; }
+    .panel {
+      flex: 0 0 auto;
+      max-height: 38vh;
+      border-top: 1px solid rgba(201,194,247,.14);
+    }
+    .msg { max-width: 85%; }
+  }
 </style>
 </head>
 <body>
 <div class="app">
   <div class="chat">
-    <header>Bookly Support<small>Online bookstore · orders, returns & policies</small></header>
+    <header>
+      <div class="brand-mark">B</div>
+      <div class="brand-text">
+        <span class="name">Bookly</span>
+        <small>Orders, returns &amp; policies</small>
+      </div>
+      <span class="status-dot"><i></i>Online</span>
+    </header>
     <div id="log"></div>
     <form id="form">
       <input id="input" autocomplete="off" placeholder="Ask about an order, a return, or a policy…" />
-      <button id="send" type="submit">Send</button>
+      <button id="send" class="send" type="submit">Send</button>
     </form>
   </div>
   <div class="panel">
@@ -63,12 +393,52 @@
   const input = document.getElementById("input");
   const send = document.getElementById("send");
 
+  const STARTERS = ["Where's my order?", "I want to return a book", "Do you ship to Canada?"];
+
+  function renderEmptyState() {
+    const wrap = document.createElement("div");
+    wrap.className = "empty-state";
+    wrap.id = "empty-state";
+    const lead = document.createElement("p");
+    lead.className = "lead";
+    lead.textContent = "Hi! I'm the Bookly assistant. Ask me about an order, a return, or a shipping policy — or start with one of these:";
+    const chips = document.createElement("div");
+    chips.className = "chips";
+    for (const text of STARTERS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip-starter";
+      b.textContent = text;
+      b.addEventListener("click", () => sendMessage(text));
+      chips.appendChild(b);
+    }
+    wrap.appendChild(lead);
+    wrap.appendChild(chips);
+    log.appendChild(wrap);
+  }
+
+  function clearEmptyState() {
+    const es = document.getElementById("empty-state");
+    if (es) es.remove();
+  }
+
   function addMsg(text, who) {
     const div = document.createElement("div");
     div.className = "msg " + who;
     div.textContent = text;
     log.appendChild(div);
     log.scrollTop = log.scrollHeight;
+    return div;
+  }
+
+  function showTyping() {
+    const div = document.createElement("div");
+    div.className = "msg bot";
+    div.id = "typing";
+    div.innerHTML = '<span class="typing"><span></span><span></span><span></span></span>';
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+    return div;
   }
 
   function esc(s) { return String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
@@ -80,12 +450,12 @@
     const chip = r.status === "Escalated" ? "escalated" : "grounded";
     let html = `<div class="row"><span class="tag">intent: ${esc(r.intent)}</span>` +
                `<span class="tag">conf ${r.confidence.toFixed(2)}</span>` +
-               `<span class="chip ${chip}">${r.status}</span></div>`;
+               `<span class="chip ${chip}">${esc(r.status)}</span></div>`;
     if (r.tool_calls.length) {
       for (const c of r.tool_calls) {
         const args = Object.entries(c.input).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
         html += `<div class="tool">${esc(c.name)}(${esc(args)})` +
-                `<div class="res">→ ${esc(JSON.stringify(c.result))}</div></div>`;
+                `<span class="res">→ ${esc(JSON.stringify(c.result))}</span></div>`;
       }
     } else {
       html += `<div class="empty">no tools called this turn</div>`;
@@ -94,13 +464,14 @@
     trace.prepend(box);
   }
 
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const msg = input.value.trim();
-    if (!msg) return;
+  async function sendMessage(msg) {
+    msg = String(msg).trim();
+    if (!msg || send.disabled) return;
+    clearEmptyState();
     addMsg(msg, "user");
     input.value = "";
     send.disabled = true;
+    const typing = showTyping();
     try {
       const resp = await fetch("/chat", {
         method: "POST",
@@ -108,15 +479,25 @@
         body: JSON.stringify({ session_id: sessionId, message: msg }),
       });
       const data = await resp.json();
+      typing.remove();
       addMsg(data.reply, "bot");
       addTrace(data);
     } catch (err) {
+      typing.remove();
       addMsg("Something went wrong reaching the server.", "bot");
     } finally {
       send.disabled = false;
       input.focus();
     }
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    sendMessage(input.value);
   });
+
+  renderEmptyState();
+  input.focus();
 </script>
 </body>
 </html>
