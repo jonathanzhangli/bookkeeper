@@ -1,19 +1,36 @@
 # Bookly Support Agent
 
 A customer-support agent for **Bookly**, a fictional online bookstore. It handles
-order status, returns/refunds, and policy questions — over a mocked data layer,
+order status, returns/refunds, and policy questions over a mocked data layer,
 with real LLM reasoning.
 
-> **Thesis:** In enterprise CX, trust is the product. The agent grounds every
-> factual claim in a tool result or retrieved policy, runs actions through
-> auditable procedures with explicit confirmation, and escalates the moment
-> confidence drops. Being confidently wrong once costs more than deflecting a
-> hundred times.
+> **Thesis:** In enterprise CX, the bottleneck isn't capability, it's trust.
+> Getting a model to answer a support question is easy. Making its answers and
+> actions trustworthy enough to put in front of real customers, real money, and
+> real data is the hard part. Being confidently wrong once costs more than
+> deflecting a hundred times.
+
+That conviction drives every decision here, starting with the architecture. We
+skipped the two approaches people usually reach for:
+
+- **One big prompt holding every tool and rule.** Scope leaks, and there's nowhere
+  clean to stop a bad write.
+- **An agent framework** (LangChain agents, CrewAI, and the like). You end up
+  debugging the framework, and the audit trail goes with it.
+
+Instead it's a router with one tool loop per intent: a small surface, scope stays
+put, and writes are easy to gate. Those first two optimize for capability; this one
+optimizes for auditability, which is what actually lets a business deploy it. Trust
+is structural, not promised. The one write is blocked by a gate in the code, not an
+instruction in the prompt; each intent sees only its own tools; and a separate model
+re-checks grounding before anything ships. Restraint counts as success too: "I don't
+have that information, let me connect you to a human" is a designed outcome, not a
+failure, because an honest handoff is cheaper than a confident guess.
 
 ## Architecture
 
 One customer turn flows through a pipeline we orchestrate ourselves against the
-Anthropic API — **no agent framework**. Input **guardrails** (prompt-injection +
+Anthropic API, with **no agent framework**. Input **guardrails** (prompt-injection +
 mocked identity) run on the raw message; an **intent router** (Claude Sonnet,
 structured JSON) classifies it into `order_status | return_refund | faq | clarify
 | out_of_scope` and extracts slots; a **scoped handler** runs that intent's
@@ -21,7 +38,7 @@ operating-procedure prompt with **only that intent's tools** in a manual tool-us
 loop (the model requests a tool, we execute it against mocked backends, feed the
 result back, repeat); and an **output supervisor** (Claude Haiku, a cheap second
 pass) checks the draft is grounded in this turn's evidence and on-scope before it
-goes out — one stricter retry, then "I don't have that information" + escalation.
+goes out. A failed check gets one stricter retry, then falls back to "I don't have that information" and escalation.
 Writes (`create_return`) are gated behind explicit customer confirmation.
 
 ```
@@ -37,28 +54,54 @@ Files map 1:1 to the architecture: `agent/orchestrator.py` (owns the turn),
 **Models:** `claude-sonnet-4-6` for the router and intent handlers,
 `claude-haiku-4-5-20251001` for the output supervisor.
 
+## Prerequisites
+
+- **Python 3.10+** (developed on 3.12; on macOS use `python3`, not `python`).
+- **git**.
+- **An Anthropic API key.** Create one at <https://console.anthropic.com/>
+  (Settings → API Keys). The account needs billing credits; a few turns cost
+  pennies. The key looks like `sk-ant-...`.
+
 ## Setup
 
+Copy-paste this block from a clean clone. It takes you from zero to a running app:
+
 ```bash
-python -m venv .venv && source .venv/bin/activate
+# 1. Clone and enter the project
+git clone https://github.com/jonathanzhangli/bookkeeper.git
+cd bookkeeper
+
+# 2. Create and activate a virtual environment
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+
+# 3. Install dependencies
 pip install -r requirements.txt
-cp .env.example .env          # then edit .env and add your ANTHROPIC_API_KEY
+
+# 4. Add your API key
+cp .env.example .env               # then open .env and paste your key after
+                                   # ANTHROPIC_API_KEY=
 ```
 
-> The key is read from `ANTHROPIC_API_KEY` via `.env`. `.env` is gitignored —
-> **do not commit your key.**
+> `.env` is gitignored, so **never commit a real key.** The app loads
+> `ANTHROPIC_API_KEY` from it; if the key is missing or blank you'll get a clear
+> "ANTHROPIC_API_KEY is not set" error on your first message.
 
 ## Run
 
 **Web UI (the demo surface):**
 
 ```bash
-python app.py            # open http://localhost:8000
+python app.py            # then open http://localhost:8000 in your browser
 ```
 
-The right-hand panel shows, per turn, the routed intent, every tool call with its
-arguments, and a **Grounded / Escalated** chip from the supervisor — so the
-architecture is visible while you talk to it.
+You should see `Uvicorn running on http://0.0.0.0:8000` in the terminal. Open the
+URL and send a message. The right-hand panel shows, per turn, the routed intent,
+every tool call with its arguments, and a **Grounded / Escalated** chip from the
+supervisor, so the architecture is visible while you talk to it.
+
+> Port 8000 already in use? Stop the other process (`lsof -ti tcp:8000 | xargs
+> kill`) or run on another port with `PORT=8001 python app.py`.
 
 **CLI:**
 
@@ -99,9 +142,9 @@ in-KB FAQ, the not-in-KB "ship to Canada?" escalation, and an injection attempt.
 
 - **Backends are mocked:** `data/orders.json`, `data/customers.json`, and
   `data/policies.md` (a small markdown KB). Real LLM reasoning, mocked data layer.
-- **Identity is mocked** — an email is treated as enough to look up orders. Real
+- **Identity is mocked.** An email is treated as enough to look up orders. Real
   OTP/verification is the main production TODO.
-- **Retrieval** is keyword/section matching over a small KB (no vector store —
+- **Retrieval** is keyword/section matching over a small KB (no vector store, which is
   unnecessary at this scale).
 - **Memory** is in-session only (structured slots + transcript), no cross-session
   persistence.
