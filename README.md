@@ -69,7 +69,7 @@ Requires Python 3.10+ and an Anthropic API key
 ([console.anthropic.com](https://console.anthropic.com/) → API Keys).
 
 ```bash
-git clone <your-fork-url> bookkeeper && cd bookkeeper
+git clone https://github.com/jonathanzhangli/bookkeeper.git && cd bookkeeper
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
