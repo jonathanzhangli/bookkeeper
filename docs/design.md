@@ -70,8 +70,8 @@ Modules map 1:1 to the diagram, all under `bookkeeper/`:
 | `memory.py` | Per-session slots, transcript, accumulated evidence |
 | `prompts.py` | All prompt text, per-intent procedures, and per-intent tool scopes |
 
-**Models:** `claude-sonnet-4-6` for the router and intent handlers,
-`claude-haiku-4-5-20251001` for the output supervisor (overridable via env vars).
+**Models:** `claude-sonnet-5-5` for the router and intent handlers,
+`claude-haiku-5-5` for the output supervisor (overridable via env vars).
 A cheap second pass on a smaller model is the right cost/quality trade for a
 grounding check.
 
