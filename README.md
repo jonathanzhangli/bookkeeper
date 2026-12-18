@@ -198,3 +198,7 @@ docs/design.md     architecture and design rationale
    the gate.
 7. A real escalation queue with context handoff, feeding resolved tickets back
    into the evals.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
