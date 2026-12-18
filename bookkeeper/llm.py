@@ -15,11 +15,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Model choices: Sonnet for the router and intent handlers,
-# Haiku for the cheap second-pass output supervisor.
-ROUTER_MODEL = "claude-sonnet-4-6"
-HANDLER_MODEL = "claude-sonnet-4-6"
-SUPERVISOR_MODEL = "claude-haiku-4-5-20251001"
+# Sonnet for the router and intent handlers, Haiku for the cheap second-pass
+# output supervisor. Each can be overridden from the environment.
+ROUTER_MODEL = os.getenv("BOOKKEEPER_ROUTER_MODEL", "claude-sonnet-4-6")
+HANDLER_MODEL = os.getenv("BOOKKEEPER_HANDLER_MODEL", "claude-sonnet-4-6")
+SUPERVISOR_MODEL = os.getenv("BOOKKEEPER_SUPERVISOR_MODEL", "claude-haiku-4-5-20251001")
 
 MAX_TOKENS = 1024
 MAX_TOOL_ITERS = 8

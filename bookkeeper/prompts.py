@@ -1,9 +1,11 @@
-"""All prompt text in one place (global system, router, per-intent, supervisor)."""
+"""All prompt text and per-intent configuration in one place: the global system
+prompt, router, per-intent operating procedures and tool scopes, and supervisor."""
 from __future__ import annotations
 
 # Prepended to every handler. The trust rules live here.
 GLOBAL_SYSTEM = """\
-You are Bookly's customer support assistant. Bookly is an online bookstore.
+You are Bookkeeper, Bookly's customer support assistant. Bookly is an online
+bookstore.
 You help with three things only: order status, returns and refunds, and general
 questions about shipping and store policies.
 

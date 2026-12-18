@@ -1,8 +1,8 @@
-"""Interactive CLI for the Bookly support agent.
+"""Command-line interface for Bookkeeper.
 
-Drives the full orchestrator (guardrails -> router -> handler -> supervisor) so
-every required behavior is demoable from the terminal. Tool calls and the
-supervisor verdict are logged to stdout as they happen.
+Drives the full orchestrator (guardrails -> router -> handler -> supervisor)
+from the terminal. Tool calls and the supervisor verdict are logged to stdout as
+they happen.
 
 Run interactively:
     python cli.py
@@ -12,9 +12,9 @@ Run a scripted conversation (one turn per argument), e.g. for a smoke test:
 """
 from __future__ import annotations
 
-import sys
+import argparse
 
-from agent.orchestrator import handle_turn
+from bookkeeper.orchestrator import handle_turn
 
 SESSION_ID = "cli-session"
 
@@ -29,7 +29,7 @@ def _show(result: dict) -> None:
         calls = ", ".join(f"{c['name']}{tuple(c['input'].values())}" for c in result["tool_calls"])
         panel += f"\n  tools: {calls}"
     print(panel)
-    print(f"\nBookly: {result['reply']}\n")
+    print(f"\nBookkeeper: {result['reply']}\n")
 
 
 def _scripted(turns: list[str]) -> None:
@@ -39,7 +39,7 @@ def _scripted(turns: list[str]) -> None:
 
 
 def _interactive() -> None:
-    print("Bookly support (type 'quit' to exit)\n")
+    print("Bookkeeper, support for the Bookly bookstore (type 'quit' to exit)\n")
     while True:
         try:
             msg = input("You: ").strip()
@@ -52,8 +52,17 @@ def _interactive() -> None:
 
 
 def main() -> None:
-    if len(sys.argv) > 1:
-        _scripted(sys.argv[1:])
+    parser = argparse.ArgumentParser(
+        prog="cli.py",
+        description="Talk to Bookkeeper from the terminal. With no arguments, starts "
+                    "an interactive session; otherwise each argument is sent as one "
+                    "customer turn, in order.",
+    )
+    parser.add_argument("turns", nargs="*", metavar="MESSAGE",
+                        help="scripted customer turns, e.g. \"Where is my order?\" alice@example.com")
+    args = parser.parse_args()
+    if args.turns:
+        _scripted(args.turns)
     else:
         _interactive()
 

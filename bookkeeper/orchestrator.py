@@ -38,8 +38,13 @@ def _finish_simple(state: SessionState, intent: str, confidence: float, reply: s
     }
 
 
-def _update_return_state(state: SessionState, evidence: list[dict]) -> None:
-    """Maintain the confirm-gate flag from this turn's tool results."""
+def update_return_gate(state: SessionState, evidence: list[dict]) -> None:
+    """Maintain the confirm-gate flag from this turn's tool results.
+
+    A successful ``create_return`` clears the proposal (re-gating any future
+    write); an eligible ``check_return_eligibility`` result opens one, which the
+    customer must confirm on a later turn.
+    """
     for item in evidence:
         if item["tool"] == "create_return" and "rma" in item["result"]:
             state.proposed_return = None  # write done; re-gate any future return
@@ -85,7 +90,7 @@ def handle_turn(session_id: str, message: str) -> dict[str, Any]:
     verdict = supervisor.check(draft, state.evidence)
     status = "Grounded"
     if not (verdict["grounded"] and verdict["on_scope"]):
-        strict_system = handlers._system_for(intent, state, guard.injection) + prompts.STRICT_RETRY
+        strict_system = handlers.system_for(intent, state, guard.injection) + prompts.STRICT_RETRY
         retry = llm.complete_text(llm.HANDLER_MODEL, strict_system, state.messages)
         verdict_retry = supervisor.check(retry, state.evidence)
         if verdict_retry["grounded"] and verdict_retry["on_scope"]:
@@ -107,7 +112,7 @@ def handle_turn(session_id: str, message: str) -> dict[str, Any]:
             verdict = {"grounded": True, "on_scope": True, "issues": "escalated"}
             status = "Escalated"
 
-    _update_return_state(state, evidence)
+    update_return_gate(state, evidence)
     state.messages.append({"role": "assistant", "content": draft})
 
     return {

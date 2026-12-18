@@ -1,8 +1,8 @@
 """FastAPI backend: serves the chat widget and the POST /chat turn endpoint.
 
-The web UI's right-hand panel surfaces the routed intent,
-each tool call with arguments, and the supervisor's Grounded/Escalated chip, so
-the architecture is visible.
+The web UI's right-hand trace panel shows the routed intent, each tool call with
+its arguments and result, and the supervisor's Grounded/Escalated verdict, so
+every turn is auditable while you talk to the agent.
 """
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from agent.memory import STORE
-from agent.orchestrator import handle_turn
+from bookkeeper.memory import STORE
+from bookkeeper.orchestrator import handle_turn
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-app = FastAPI(title="Bookly Support Agent")
+app = FastAPI(title="Bookkeeper")
 
 
 class ChatRequest(BaseModel):
@@ -34,7 +34,7 @@ def chat(req: ChatRequest) -> dict:
 
 @app.post("/reset")
 def reset(req: ChatRequest) -> dict:
-    """Clear a session so the demo can start fresh."""
+    """Clear a session so a conversation can start fresh."""
     STORE.reset(req.session_id)
     return {"ok": True}
 
@@ -54,6 +54,6 @@ if __name__ == "__main__":
 
     uvicorn.run(
         app,
-        host=os.getenv("HOST", "0.0.0.0"),
+        host=os.getenv("HOST", "127.0.0.1"),
         port=int(os.getenv("PORT", "8000")),
     )

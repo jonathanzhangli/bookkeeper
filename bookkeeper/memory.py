@@ -1,7 +1,7 @@
 """In-session memory: structured slots + transcript, keyed by session id.
 
-No cross-session persistence — this is a process-local store, which is all the
-demo needs (and is called out as a deliberate scope cut in the README).
+No cross-session persistence: this is a process-local store (a known limitation,
+see the README).
 """
 from __future__ import annotations
 

@@ -24,6 +24,41 @@ def _transcript(state: SessionState, latest: str) -> str:
     return "\n".join(lines)
 
 
+INTENTS = tuple(prompts.ROUTER_SCHEMA["properties"]["intent"]["enum"])
+SLOT_NAMES = tuple(prompts.ROUTER_SCHEMA["properties"]["slots"]["properties"])
+
+
+def _fallback() -> dict[str, Any]:
+    """Safe default: a zero-confidence clarify, so the agent asks rather than guesses."""
+    return {"intent": "clarify", "confidence": 0.0, "slots": {k: "" for k in SLOT_NAMES}}
+
+
+def normalize(raw: Any) -> dict[str, Any]:
+    """Coerce a router response into ``{"intent", "confidence", "slots"}``.
+
+    Structured output should already match the schema, but this is the trust
+    boundary between model output and control flow, so validate anyway: unknown
+    intents fall back to ``clarify``, confidence is clamped to [0, 1], and slots
+    are restricted to known names with string values (unknown keys dropped,
+    missing ones filled with ``""``).
+    """
+    if not isinstance(raw, dict):
+        return _fallback()
+    intent = raw.get("intent")
+    if intent not in INTENTS:
+        return _fallback()
+    try:
+        confidence = min(max(float(raw.get("confidence", 0.0)), 0.0), 1.0)
+    except (TypeError, ValueError):
+        confidence = 0.0
+    raw_slots = raw.get("slots") if isinstance(raw.get("slots"), dict) else {}
+    slots = {}
+    for key in SLOT_NAMES:
+        value = raw_slots.get(key)
+        slots[key] = value.strip() if isinstance(value, str) else ""
+    return {"intent": intent, "confidence": confidence, "slots": slots}
+
+
 def route(state: SessionState, latest: str) -> dict[str, Any]:
     """Classify the latest customer message and extract slots.
 
@@ -32,7 +67,7 @@ def route(state: SessionState, latest: str) -> dict[str, Any]:
     one focused question rather than guessing.
     """
     try:
-        result = llm.complete_json(
+        raw = llm.complete_json(
             model=llm.ROUTER_MODEL,
             system=prompts.ROUTER_SYSTEM,
             user=_transcript(state, latest),
@@ -40,9 +75,9 @@ def route(state: SessionState, latest: str) -> dict[str, Any]:
         )
     except Exception as exc:  # network / parse failure -> safe fallback
         print(f"[router] error, defaulting to clarify: {exc}")
-        return {"intent": "clarify", "confidence": 0.0,
-                "slots": {"email": "", "order_id": "", "return_reason": ""}}
+        return _fallback()
 
+    result = normalize(raw)
     print(f"[router] intent={result['intent']} confidence={result['confidence']:.2f} "
           f"slots={result['slots']}")
     return result

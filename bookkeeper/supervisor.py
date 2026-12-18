@@ -1,5 +1,5 @@
 """Output supervisor: a cheap Haiku second pass that checks the draft reply is
-grounded in this turn's evidence and on-scope."""
+grounded in the session's accumulated tool evidence and on-scope."""
 from __future__ import annotations
 
 import json

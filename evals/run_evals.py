@@ -14,8 +14,9 @@ import yaml
 # Allow running as `python evals/run_evals.py` from the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent.memory import STORE  # noqa: E402
-from agent.orchestrator import handle_turn  # noqa: E402
+from bookkeeper import llm  # noqa: E402
+from bookkeeper.memory import STORE  # noqa: E402
+from bookkeeper.orchestrator import handle_turn  # noqa: E402
 
 CASES_PATH = Path(__file__).resolve().parent / "cases.yaml"
 
@@ -75,7 +76,22 @@ def _run_case(case: dict) -> tuple[bool, list[str]]:
     return (not fails), fails
 
 
+def _preflight() -> None:
+    """Fail fast on a missing or rejected API key.
+
+    The router deliberately degrades to ``clarify`` on any API error, which is
+    right for customers but would make an auth problem look like 7 behavioral
+    failures here.
+    """
+    try:
+        llm.client().models.list(limit=1)
+    except Exception as exc:  # missing key, 401, network
+        print(f"Cannot reach the Anthropic API, not running evals: {exc}")
+        sys.exit(2)
+
+
 def main() -> None:
+    _preflight()
     cases = yaml.safe_load(CASES_PATH.read_text(encoding="utf-8"))
     print(f"Running {len(cases)} golden cases\n" + "=" * 60)
 
