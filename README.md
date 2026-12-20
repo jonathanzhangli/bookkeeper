@@ -199,6 +199,14 @@ docs/design.md     architecture and design rationale
 7. A real escalation queue with context handoff, feeding resolved tickets back
    into the evals.
 
+## History
+
+Started in June 2026 as a prototype of a trust-first support agent; the step-by-step
+build (tools and tool loop, router and gated handlers, web UI, evals, the supervisor
+grounding fix) is in the commit history. Rebuilt as a standalone project in December
+2026: renamed to Bookkeeper, the refund gate tightened, tool scope enforced in code,
+router output validated, and the docs rewritten.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
