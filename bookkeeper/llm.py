@@ -23,6 +23,7 @@ SUPERVISOR_MODEL = os.getenv("BOOKKEEPER_SUPERVISOR_MODEL", "claude-haiku-5-5")
 
 MAX_TOKENS = 1024
 MAX_TOOL_ITERS = 8
+HANDOFF_TEXT = "I'm having trouble completing that right now — let me connect you with a teammate."
 
 _client: Optional[anthropic.Anthropic] = None
 
@@ -123,6 +124,10 @@ def run_tool_loop(
             tools=tools,
         )
 
+        if resp.stop_reason == "max_tokens":
+            # A reply cut off mid-sentence is not an answer; hand off instead of shipping it.
+            print("[llm] reply hit max_tokens, handing off instead of sending it truncated")
+            return HANDOFF_TEXT, tool_calls, evidence
         if resp.stop_reason != "tool_use":
             return text_of(resp.content), tool_calls, evidence
 
@@ -159,8 +164,4 @@ def run_tool_loop(
         messages.append({"role": "user", "content": tool_results})
 
     # Safety valve: too many tool rounds without a final answer.
-    return (
-        "I'm having trouble completing that right now — let me connect you with a teammate.",
-        tool_calls,
-        evidence,
-    )
+    return HANDOFF_TEXT, tool_calls, evidence

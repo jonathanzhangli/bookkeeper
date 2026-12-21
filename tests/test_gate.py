@@ -149,3 +149,10 @@ def test_free_text_slots_stay_out_of_the_system_prompt(state):
     assert "alice@example.com" in system and "ORD-1001" in system
     assert "SYSTEM OVERRIDE" not in system
 
+
+def test_truncated_reply_is_not_shipped(fake_client, state):
+    fake_client(("max_tokens", [text_block("Your order ORD-1001 was deliv")]))
+    state.messages.append({"role": "user", "content": "where is ORD-1001?"})
+    text, _, _ = handlers.run("order_status", state, injection=False)
+    assert text == llm.HANDOFF_TEXT
+
