@@ -18,7 +18,11 @@ def _transcript(state: SessionState, latest: str) -> str:
         text = content if isinstance(content, str) else text_of(content)
         if text:
             lines.append(f"{'Customer' if role == 'user' else 'Assistant'}: {text}")
-    lines.append(f"Customer: {latest}")
+    # The orchestrator appends the latest message to the transcript before routing;
+    # add it here only if it isn't there yet, so the router never sees it twice.
+    last = state.messages[-1] if state.messages else None
+    if not (last and last["role"] == "user" and last["content"] == latest):
+        lines.append(f"Customer: {latest}")
     if state.slots:
         slot_str = ", ".join(f"{k}={v}" for k, v in state.slots.items())
         lines.append(f"\n(Known so far: {slot_str})")

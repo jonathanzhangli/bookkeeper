@@ -88,3 +88,11 @@ def test_slot_formats_are_enforced():
     })
     assert out["slots"] == {"email": "", "order_id": "ORD-1001", "return_reason": "too long"}
 
+
+def test_transcript_contains_the_latest_message_once(state):
+    state.messages = [{"role": "user", "content": "first"}, {"role": "assistant", "content": "ok"},
+                      {"role": "user", "content": "UNIQUE-MSG"}]
+    assert router._transcript(state, "UNIQUE-MSG").count("UNIQUE-MSG") == 1
+    state.messages = []
+    assert router._transcript(state, "UNIQUE-MSG").count("UNIQUE-MSG") == 1
+
