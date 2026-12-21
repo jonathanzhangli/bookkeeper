@@ -149,6 +149,15 @@ varies, so `--runs` repeats each case. Every run writes a JSON report to
 `evals/results/`. The runner checks the API key first and exits with code 2 if it
 can't authenticate.
 
+**Latest results** (Dec 21, 2026; Sonnet 5.5 for router and handlers, Haiku 5.5
+for the supervisor): **33/33 runs passed**, all 11 cases 3 times each, in about
+5 minutes ([report](evals/results/eval-20261221T013722Z.json)). The logs show
+why the gate has to be code: in all three runs of
+`gate_decline_then_unrelated_turn`, after the customer said no and then asked
+again, the model called `create_return` anyway, and the gate blocked it each
+time. Eleven cases is still a small suite; it covers each designed behavior and
+each known attack on the write, not the range of real customer conversations.
+
 ## Extending: adding an intent or tool
 
 Say you want an `order_cancellation` intent with a `cancel_order` tool.
