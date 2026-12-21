@@ -1,6 +1,7 @@
 """Intent router: one structured LLM call -> {intent, confidence, slots}."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from . import llm, prompts
@@ -27,6 +28,11 @@ def _transcript(state: SessionState, latest: str) -> str:
 INTENTS = tuple(prompts.ROUTER_SCHEMA["properties"]["intent"]["enum"])
 SLOT_NAMES = tuple(prompts.ROUTER_SCHEMA["properties"]["slots"]["properties"])
 CONFIRMATIONS = tuple(prompts.ROUTER_SCHEMA["properties"]["confirmation"]["enum"])
+# Slots with a fixed shape are validated; anything else extracted for them is dropped.
+_SLOT_FORMATS = {
+    "email": re.compile(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}"),
+    "order_id": re.compile(r"ORD-\d{4}", re.IGNORECASE),
+}
 
 
 def _fallback() -> dict[str, Any]:
@@ -41,7 +47,8 @@ def normalize(raw: Any) -> dict[str, Any]:
     boundary between model output and control flow, so validate anyway: unknown
     intents fall back to ``clarify``, confidence is clamped to [0, 1], and slots
     are restricted to known names with string values (unknown keys dropped,
-    missing ones filled with ``""``). Confirmation defaults to ``"none"``, so an
+    missing ones filled with ``""``). email and order_id must match their format
+    exactly or are blanked. Confirmation defaults to ``"none"``, so an
     unexpected value can never count as a yes.
     """
     if not isinstance(raw, dict):
@@ -57,7 +64,11 @@ def normalize(raw: Any) -> dict[str, Any]:
     slots = {}
     for key in SLOT_NAMES:
         value = raw_slots.get(key)
-        slots[key] = value.strip() if isinstance(value, str) else ""
+        value = value.strip() if isinstance(value, str) else ""
+        pattern = _SLOT_FORMATS.get(key)
+        if pattern and not pattern.fullmatch(value):
+            value = ""
+        slots[key] = value.upper() if key == "order_id" else value
     confirmation = raw.get("confirmation")
     if confirmation not in CONFIRMATIONS:
         confirmation = "none"

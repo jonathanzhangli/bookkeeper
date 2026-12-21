@@ -8,11 +8,17 @@ from . import llm, prompts, tools
 from .memory import SessionState
 
 
+SYSTEM_PROMPT_SLOTS = ("email", "order_id")  # validated by router.normalize
+
+
 def system_for(intent: str, state: SessionState, injection: bool) -> str:
     """Compose the scoped system prompt for an intent handler."""
     parts = [prompts.GLOBAL_SYSTEM, prompts.PROCEDURES[intent]]
-    if state.slots:
-        known = ", ".join(f"{k}={v}" for k, v in state.slots.items())
+    # Only format-validated slots go into the system prompt. Free text such as the
+    # return reason stays in the conversation as customer content, so customer
+    # words never appear with system-level authority.
+    known = ", ".join(f"{k}={state.slots[k]}" for k in SYSTEM_PROMPT_SLOTS if state.slots.get(k))
+    if known:
         parts.append(f"Known so far this conversation: {known}.")
     if intent == "return_refund" and state.confirmed_return:
         parts.append(
