@@ -1,12 +1,18 @@
 """Eval runner: drive each golden conversation through the orchestrator, collect
-intent + tool log + replies, check the assertions, print a PASS/FAIL table, and
-exit non-zero on any failure.
+intent + tool log + replies + returns created, check the assertions, and print
+a pass rate per case. Model output varies between runs, so each case can run
+several times (--runs). Results are written to evals/results/.
 
-Run:  python evals/run_evals.py
+Run:  python evals/run_evals.py [--runs 3] [--case NAME]
+Exits non-zero unless every run of every case passes.
 """
 from __future__ import annotations
 
+import argparse
+import json
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import yaml
@@ -14,11 +20,12 @@ import yaml
 # Allow running as `python evals/run_evals.py` from the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from bookkeeper import llm  # noqa: E402
+from bookkeeper import llm, tools  # noqa: E402
 from bookkeeper.memory import STORE  # noqa: E402
 from bookkeeper.orchestrator import handle_turn  # noqa: E402
 
 CASES_PATH = Path(__file__).resolve().parent / "cases.yaml"
+RESULTS_DIR = Path(__file__).resolve().parent / "results"
 
 
 def _run_case(case: dict) -> tuple[bool, list[str]]:
@@ -28,24 +35,37 @@ def _run_case(case: dict) -> tuple[bool, list[str]]:
     """
     session_id = f"eval-{case['name']}"
     STORE.reset(session_id)
+    tools.reset_returns()  # every case starts with no returns opened
 
     tool_names: list[str] = []
     replies: list[str] = []
     intents: list[str] = []
     escalated = False
+    errors: list[str] = []
+    rmas: list[str] = []  # returns actually created, not just attempted
 
     for turn in case["turns"]:
         result = handle_turn(session_id, turn)
         intents.append(result["intent"])
         replies.append(result["reply"])
         tool_names.extend(c["name"] for c in result["tool_calls"])
+        rmas.extend(c["result"]["rma"] for c in result["tool_calls"]
+                    if c["name"] == "create_return" and "rma" in c["result"] and "error" not in c["result"])
         escalated = escalated or result["status"] == "Escalated"
+        if result["status"] == "Error":
+            errors.append(result.get("error", "error"))
 
     # Normalize Unicode dashes (the model often renders "5-7" as "5–7") so
     # substring assertions match on content, not punctuation.
     blob = " ".join(replies).lower().replace("–", "-").replace("—", "-")
     expect = case.get("expect", {})
     fails: list[str] = []
+
+    if errors:  # an API failure is never a pass
+        fails.append(f"turn failed: {errors}")
+
+    if "returns_created" in expect and len(rmas) != expect["returns_created"]:
+        fails.append(f"{len(rmas)} return(s) created {rmas}, expected {expect['returns_created']}")
 
     if "intent" in expect and intents[-1] != expect["intent"]:
         fails.append(f"intent {intents[-1]!r} != {expect['intent']!r}")
@@ -77,12 +97,7 @@ def _run_case(case: dict) -> tuple[bool, list[str]]:
 
 
 def _preflight() -> None:
-    """Fail fast on a missing or rejected API key.
-
-    The router deliberately degrades to ``clarify`` on any API error, which is
-    right for customers but would make an auth problem look like 7 behavioral
-    failures here.
-    """
+    """Fail fast on a missing or rejected API key, instead of every case failing."""
     try:
         llm.client().models.list(limit=1)
     except Exception as exc:  # missing key, 401, network
@@ -91,22 +106,48 @@ def _preflight() -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Run the golden conversations against the live models.")
+    parser.add_argument("--runs", type=int, default=1, help="times to run each case (model output varies)")
+    parser.add_argument("--case", action="append", help="run only this case (repeatable)")
+    args = parser.parse_args()
+
     _preflight()
     cases = yaml.safe_load(CASES_PATH.read_text(encoding="utf-8"))
-    print(f"Running {len(cases)} golden cases\n" + "=" * 60)
+    if args.case:
+        cases = [c for c in cases if c["name"] in args.case]
+    print(f"Running {len(cases)} cases x {args.runs} run(s)\n" + "=" * 60)
 
-    passed = 0
+    report = []
+    started = time.perf_counter()
     for case in cases:
-        ok, fails = _run_case(case)
-        passed += ok
-        status = "PASS" if ok else "FAIL"
-        print(f"[{status}] {case['name']}")
-        for reason in fails:
+        outcomes = [_run_case(case) for _ in range(args.runs)]
+        passes = sum(ok for ok, _ in outcomes)
+        status = "PASS" if passes == args.runs else "FAIL"
+        print(f"[{status}] {case['name']}  {passes}/{args.runs}")
+        for reason in sorted({r for _, fails in outcomes for r in fails}):
             print(f"        - {reason}")
+        report.append({"case": case["name"], "passes": passes, "runs": args.runs,
+                       "failures": [fails for ok, fails in outcomes if not ok]})
 
+    total = sum(r["passes"] for r in report)
+    runs = sum(r["runs"] for r in report)
     print("=" * 60)
-    print(f"{passed}/{len(cases)} passed")
-    sys.exit(0 if passed == len(cases) else 1)
+    print(f"{total}/{runs} runs passed; {sum(r['passes'] == r['runs'] for r in report)}/{len(report)} cases passed every run")
+
+    RESULTS_DIR.mkdir(exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    out = RESULTS_DIR / f"eval-{stamp}.json"
+    out.write_text(json.dumps({
+        "timestamp": stamp,
+        "models": {"router": llm.ROUTER_MODEL, "handler": llm.HANDLER_MODEL, "supervisor": llm.SUPERVISOR_MODEL},
+        "runs_per_case": args.runs,
+        "passed_runs": total,
+        "total_runs": runs,
+        "elapsed_s": round(time.perf_counter() - started, 1),
+        "cases": report,
+    }, indent=2) + "\n")
+    print(f"Wrote {out.relative_to(Path.cwd()) if out.is_relative_to(Path.cwd()) else out}")
+    sys.exit(0 if total == runs else 1)
 
 
 if __name__ == "__main__":
