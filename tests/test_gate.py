@@ -14,25 +14,32 @@ def test_gate_blocks_without_proposal(state):
 
 
 def test_gate_blocks_different_order(state):
-    state.confirmed_return = {"order_id": "ORD-1001", "turn": 1}
+    state.confirmed_return = {"order_id": "ORD-1001", "email": "alice@example.com", "turn": 1}
     gate = handlers.create_return_gate(state)
-    assert gate({"order_id": "ORD-2001", "reason": "x"})["error"] == "order_mismatch"
+    assert gate({"order_id": "ORD-2001", "reason": "x", "email": "alice@example.com"})["error"] == "order_mismatch"
+    # Same order, different customer.
+    assert gate({"order_id": "ORD-1001", "reason": "x", "email": "bob@example.com"})["error"] == "order_mismatch"
 
 
 def test_gate_allows_confirmed_order(state):
-    state.confirmed_return = {"order_id": "ORD-1001", "turn": 1}
+    state.confirmed_return = {"order_id": "ORD-1001", "email": "alice@example.com", "turn": 1}
     gate = handlers.create_return_gate(state)
-    assert gate({"order_id": "ord-1001 ", "reason": "damaged"}) is None
+    assert gate({"order_id": "ord-1001 ", "reason": "damaged", "email": "Alice@Example.com"}) is None
 
 
-ELIGIBLE = [{"tool": "check_return_eligibility", "input": {"order_id": "ORD-1001"}, "result": {"eligible": True}}]
+ELIGIBLE = [{
+    "tool": "check_return_eligibility",
+    "input": {"order_id": "ORD-1001", "email": "alice@example.com"},
+    "result": {"eligible": True},
+}]
+ALICE_RETURN = {"order_id": "ORD-1001", "reason": "x", "email": "alice@example.com"}
 
 
 def _offer(state):
     """Turn 1: an eligible check opens an offer."""
     state.turn = 1
     update_return_gate(state, ELIGIBLE)
-    assert state.proposed_return == {"order_id": "ORD-1001", "turn": 1}
+    assert state.proposed_return == {"order_id": "ORD-1001", "email": "alice@example.com", "turn": 1}
 
 
 def test_yes_on_the_next_turn_confirms(state):
@@ -41,7 +48,7 @@ def test_yes_on_the_next_turn_confirms(state):
     resolve_confirmation(state, "yes")
     assert state.confirmed_return["order_id"] == "ORD-1001"
     assert state.proposed_return is None
-    assert handlers.create_return_gate(state)({"order_id": "ORD-1001", "reason": "x"}) is None
+    assert handlers.create_return_gate(state)(ALICE_RETURN) is None
 
 
 def test_no_closes_the_offer_and_a_later_turn_cannot_write(state):
@@ -52,7 +59,7 @@ def test_no_closes_the_offer_and_a_later_turn_cannot_write(state):
     assert state.proposed_return is None and state.confirmed_return is None
     state.turn = 3
     resolve_confirmation(state, "yes")
-    assert handlers.create_return_gate(state)({"order_id": "ORD-1001", "reason": "x"})["error"] == "confirmation_required"
+    assert handlers.create_return_gate(state)(ALICE_RETURN)["error"] == "confirmation_required"
 
 
 def test_unrelated_turn_closes_the_offer(state):

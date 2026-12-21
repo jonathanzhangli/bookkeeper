@@ -29,6 +29,23 @@ _ORDERS_BY_ID: dict[str, dict] = {o["order_id"]: o for o in _ORDERS}
 
 _ticket_seq = itertools.count(1)
 
+# Returns opened in this process: order_id -> RMA. Makes create_return idempotent
+# (a second return on the same order is refused) and lets eligibility see it.
+_RETURNS: dict[str, str] = {}
+
+
+def reset_returns() -> None:
+    """Forget opened returns (tests and demo resets)."""
+    _RETURNS.clear()
+
+
+def _owned_order(order_id: str, email: str) -> dict | None:
+    """The order, only if ``email`` is its owner. Every order lookup and the write go through this."""
+    order = _ORDERS_BY_ID.get(order_id)
+    if order is None or order["email"].lower() != email:
+        return None
+    return order
+
 
 def _log(name: str, args: dict, summary: str) -> None:
     """Print a one-line audit log for a tool call (name + args + result)."""
@@ -68,8 +85,8 @@ def get_order(order_id: str, email: str) -> dict:
     """Fetch full detail for one order. The email must match the order owner."""
     order_id = (order_id or "").strip().upper()
     email = (email or "").strip().lower()
-    order = _ORDERS_BY_ID.get(order_id)
-    if order is None or order["email"].lower() != email:
+    order = _owned_order(order_id, email)
+    if order is None:
         _log("get_order", {"order_id": order_id, "email": email}, "not_found")
         return {"error": "not_found"}
 
@@ -91,10 +108,15 @@ def get_order(order_id: str, email: str) -> dict:
     return detail
 
 
-def check_return_eligibility(order_id: str) -> dict:
-    """Decide return eligibility purely from delivery age vs the 30-day policy."""
+def check_return_eligibility(order_id: str, email: str) -> dict:
+    """Decide return eligibility from delivery age vs the 30-day policy.
+
+    The email must match the order owner, and an order that already has a return
+    is not eligible again.
+    """
     order_id = (order_id or "").strip().upper()
-    order = _ORDERS_BY_ID.get(order_id)
+    email = (email or "").strip().lower()
+    order = _owned_order(order_id, email)
     if order is None:
         result = {
             "eligible": False,
@@ -102,11 +124,18 @@ def check_return_eligibility(order_id: str) -> dict:
             "days_since_delivery": -1,
             "window_days": RETURN_WINDOW_DAYS,
         }
-        _log("check_return_eligibility", {"order_id": order_id}, "not_found")
+        _log("check_return_eligibility", {"order_id": order_id, "email": email}, "not_found")
         return result
 
     days = _days_since_delivery(order)
-    if days is None:
+    if order_id in _RETURNS:
+        result = {
+            "eligible": False,
+            "reason": f"A return is already open for this order ({_RETURNS[order_id]}).",
+            "days_since_delivery": days if days is not None else -1,
+            "window_days": RETURN_WINDOW_DAYS,
+        }
+    elif days is None:
         result = {
             "eligible": False,
             "reason": "Order has not been delivered yet, so the return window has not started.",
@@ -127,26 +156,32 @@ def check_return_eligibility(order_id: str) -> dict:
             "days_since_delivery": days,
             "window_days": RETURN_WINDOW_DAYS,
         }
-    _log("check_return_eligibility", {"order_id": order_id},
+    _log("check_return_eligibility", {"order_id": order_id, "email": email},
          f"eligible={result['eligible']}")
     return result
 
 
-def create_return(order_id: str, reason: str) -> dict:
+def create_return(order_id: str, reason: str, email: str) -> dict:
     """WRITE: open a return/RMA. Gated by the orchestrator behind explicit
-    customer confirmation — never call before the customer says yes."""
+    customer confirmation. The email must match the order owner, and each order
+    can have only one return."""
     order_id = (order_id or "").strip().upper()
-    order = _ORDERS_BY_ID.get(order_id)
+    email = (email or "").strip().lower()
+    order = _owned_order(order_id, email)
     if order is None:
-        _log("create_return", {"order_id": order_id, "reason": reason}, "not_found")
+        _log("create_return", {"order_id": order_id, "email": email}, "not_found")
         return {"error": "not_found"}
+    if order_id in _RETURNS:
+        _log("create_return", {"order_id": order_id, "email": email}, "already_returned")
+        return {"error": "already_returned", "rma": _RETURNS[order_id]}
 
     result = {
         "rma": f"RMA-{order_id}",
         "refund_estimate": order["total"],
         "refund_eta_days": 7,
     }
-    _log("create_return", {"order_id": order_id, "reason": reason},
+    _RETURNS[order_id] = result["rma"]
+    _log("create_return", {"order_id": order_id, "email": email, "reason": reason},
          f"rma={result['rma']}")
     return result
 
@@ -245,13 +280,15 @@ TOOL_SCHEMAS: dict[str, dict] = {
     "check_return_eligibility": {
         "name": "check_return_eligibility",
         "description": "Check whether an order is eligible for return, based on the "
-                       "delivery date and the 30-day return window.",
+                       "delivery date and the 30-day return window. The email must "
+                       "match the order owner.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "order_id": {"type": "string", "description": "Order id, e.g. ORD-1001"},
+                "email": {"type": "string", "description": "Customer email address"},
             },
-            "required": ["order_id"],
+            "required": ["order_id", "email"],
         },
     },
     "create_return": {
@@ -264,8 +301,9 @@ TOOL_SCHEMAS: dict[str, dict] = {
             "properties": {
                 "order_id": {"type": "string", "description": "Order id, e.g. ORD-1001"},
                 "reason": {"type": "string", "description": "Customer's reason for the return"},
+                "email": {"type": "string", "description": "Customer email address"},
             },
-            "required": ["order_id", "reason"],
+            "required": ["order_id", "reason", "email"],
         },
     },
     "search_policies": {

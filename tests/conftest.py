@@ -46,6 +46,16 @@ def fake_client(monkeypatch):
     return install
 
 
+@pytest.fixture(autouse=True)
+def _fresh_returns():
+    """Opened returns are process-wide; give every test a clean slate."""
+    from bookkeeper import tools
+
+    tools.reset_returns()
+    yield
+    tools.reset_returns()
+
+
 @pytest.fixture
 def state() -> SessionState:
     return SessionState(session_id="test")

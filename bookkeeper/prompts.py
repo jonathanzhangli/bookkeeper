@@ -96,7 +96,7 @@ Operating procedure for RETURN / REFUND:
 1. Identify the order (reuse the order-status steps: get the email, and if there
    are several orders, ask which one).
 2. Ask for the return reason if it has not been given.
-3. Call check_return_eligibility(order_id).
+3. Call check_return_eligibility(order_id, email).
 4. If NOT eligible, explain why using the window from the result. Do NOT start a
    return. If the customer pushes back, offer to connect them with a human.
 5. If eligible, restate the item and refund estimate and ask the customer to

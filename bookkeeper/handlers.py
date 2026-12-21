@@ -45,7 +45,8 @@ def create_return_gate(state: SessionState) -> Callable[[dict], Optional[dict]]:
                            "refund estimate, and ask the customer to confirm first.",
             }
         requested = (args.get("order_id") or "").strip().upper()
-        if requested != (proposed.get("order_id") or "").strip().upper():
+        same_owner = (args.get("email") or "").strip().lower() == (proposed.get("email") or "").strip().lower()
+        if requested != (proposed.get("order_id") or "").strip().upper() or not same_owner:
             print(f"[gate] create_return blocked: {requested!r} is not the proposed order")
             return {
                 "error": "order_mismatch",

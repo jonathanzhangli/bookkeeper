@@ -65,7 +65,11 @@ def update_return_gate(state: SessionState, evidence: list[dict], escalated: boo
         return
     for item in evidence:
         if item["tool"] == "check_return_eligibility" and item["result"].get("eligible"):
-            state.proposed_return = {"order_id": item["input"].get("order_id", ""), "turn": state.turn}
+            state.proposed_return = {
+                "order_id": item["input"].get("order_id", ""),
+                "email": item["input"].get("email", ""),
+                "turn": state.turn,
+            }
             return
 
 

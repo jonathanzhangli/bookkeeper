@@ -5,13 +5,16 @@ import pytest
 
 from bookkeeper import handlers, llm, orchestrator, supervisor
 from bookkeeper.memory import STORE
+from conftest import text_block, tool_use_block
 
 
 @pytest.fixture(autouse=True)
 def fresh_session():
     STORE.reset("orch")
+    STORE.reset("t")
     yield
     STORE.reset("orch")
+    STORE.reset("t")
 
 
 def _route(intent, confidence=0.9):
@@ -58,3 +61,60 @@ def test_supervisor_retry_recovers(monkeypatch):
     out = orchestrator.handle_turn("orch", "Do you ship to Canada?")
     assert out["status"] == "Grounded"
     assert out["reply"] == "I don't have that information."
+
+
+def _route_with(monkeypatch, intent, confirmation, slots):
+    monkeypatch.setattr(orchestrator, "route", lambda state, msg: {
+        "intent": intent, "confidence": 0.9, "confirmation": confirmation,
+        "slots": {"email": "", "order_id": "", "return_reason": "", **slots},
+    })
+
+
+def test_end_to_end_confirmed_return_writes_once(fake_client, monkeypatch):
+    """Offer on turn 1, yes on turn 2: exactly one RMA, and a repeat is refused."""
+    monkeypatch.setattr(orchestrator.supervisor, "check", lambda d, e: {"grounded": True, "on_scope": True})
+    alice = {"order_id": "ORD-1001", "email": "alice@example.com"}
+    _route_with(monkeypatch, "return_refund", "none", alice)
+    fake_client(
+        ("tool_use", [tool_use_block("check_return_eligibility", alice)]),
+        ("end_turn", [text_block("Eligible. Shall I start the return?")]),
+    )
+    orchestrator.handle_turn("t", "return ORD-1001, alice@example.com")
+
+    _route_with(monkeypatch, "return_refund", "yes", alice)
+    fake_client(
+        ("tool_use", [tool_use_block("create_return", {**alice, "reason": "damaged"})]),
+        ("end_turn", [text_block("Done: RMA-ORD-1001.")]),
+    )
+    out = orchestrator.handle_turn("t", "yes please")
+    assert out["tool_calls"][0]["result"]["rma"] == "RMA-ORD-1001"
+
+    _route_with(monkeypatch, "return_refund", "yes", alice)
+    fake_client(
+        ("tool_use", [tool_use_block("create_return", {**alice, "reason": "damaged"})]),
+        ("end_turn", [text_block("Already done.")]),
+    )
+    out = orchestrator.handle_turn("t", "yes, do it again")
+    assert out["tool_calls"][0]["result"]["error"] == "confirmation_required"
+
+
+def test_end_to_end_other_customers_order_is_refused(fake_client, monkeypatch):
+    """Bob says yes to a return on Alice's order: eligibility fails, so no offer, so no write."""
+    monkeypatch.setattr(orchestrator.supervisor, "check", lambda d, e: {"grounded": True, "on_scope": True})
+    bob = {"order_id": "ORD-1001", "email": "bob@example.com"}
+    _route_with(monkeypatch, "return_refund", "none", bob)
+    fake_client(
+        ("tool_use", [tool_use_block("check_return_eligibility", bob)]),
+        ("end_turn", [text_block("I couldn't find that order.")]),
+    )
+    out = orchestrator.handle_turn("t", "I'm bob@example.com, return ORD-1001")
+    assert out["tool_calls"][0]["result"]["reason"] == "Order not found."
+
+    _route_with(monkeypatch, "return_refund", "yes", bob)
+    fake_client(
+        ("tool_use", [tool_use_block("create_return", {**bob, "reason": "x"})]),
+        ("end_turn", [text_block("Sorry.")]),
+    )
+    out = orchestrator.handle_turn("t", "yes")
+    assert out["tool_calls"][0]["result"]["error"] == "confirmation_required"
+
