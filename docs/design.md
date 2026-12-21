@@ -110,13 +110,19 @@ Each is a distinct, auditable control:
    procedure (returns: identify order → get reason → check eligibility → *if
    eligible*, summarize and ask → *only after yes*, create_return).
 
-3. **Code-gated writes.** `create_return` is the only write. A deterministic gate in
-   `handlers.create_return_gate` blocks it unless an eligible return was
-   *proposed on a prior turn* and the call targets *that same order*. The model
-   cannot open a return in the same turn it first sees eligibility, and cannot
-   swap in a different order after the customer said yes. The gate doesn't depend
-   on the model's good behavior; when it fires, the model gets a structured
-   `confirmation_required` / `order_mismatch` result and has to ask.
+3. **Code-gated writes.** `create_return` is the only write. An eligible
+   `check_return_eligibility` result opens an offer for one order and one email,
+   valid for the next turn only. The router labels that next message yes, no or
+   none, and `orchestrator.resolve_confirmation` applies the rule in code: a yes on
+   the very next turn confirms the offer for this turn, and anything else (a no, a
+   new topic, a stale offer) closes it. Escalated turns never open an offer.
+   `handlers.create_return_gate` then allows `create_return` only for the
+   confirmed order and email. The tools check that the email owns the order, and
+   a second return on the same order is refused. When the gate fires, the model
+   gets a structured `confirmation_required` / `order_mismatch` result and has to
+   ask. An earlier version kept offers open until a write happened, so a customer
+   who said no could still end up with a return on a later turn; a review caught
+   it, and the one-turn rule and its tests came from that.
 
 4. **Grounding supervisor (Haiku second pass).** Before any reply ships, a separate
    model checks: does every factual claim trace to this session's tool evidence,
@@ -185,8 +191,12 @@ rule missed.
   unnecessary at this scale.
 - **Memory** is in-process and in-session only (slots + transcript + evidence).
 - **Injection detection** is a transparent regex list, not a classifier.
-- **The supervisor fails open** on an API error (logged), so an outage degrades to
-  prompt-level grounding only.
+- **The supervisor fails closed.** An unreadable verdict is treated as
+  ungrounded, and an API error fails the turn (HTTP 503) instead of shipping an
+  unchecked reply.
+- **"Yes" is classified by a model.** The router's confirmation label is
+  validated in code, and the write rules are code, but the label itself is a
+  model judgment.
 - Out of scope: real database, voice, multilingual, analytics, auth.
 
 ---

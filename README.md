@@ -26,8 +26,12 @@ Trust is structural, not promised:
 
 - **Per-intent scoping.** Each intent sees, and can execute, only its own tools.
 - **Code-gated writes.** The one write (`create_return`) is blocked by a gate in
-  code, not an instruction in the prompt. It only opens for the order that was
-  checked eligible and proposed on an earlier turn.
+  code, not an instruction in the prompt. An eligible check opens an offer that
+  lives for exactly one turn. The router classifies the customer's next message
+  as yes, no or neither (structured output, validated in code), and only a yes on
+  that next turn lets the gate allow that one order for that customer's email.
+  A no, a new topic or an escalated turn closes the offer. Returns are checked
+  against the order owner and can only be created once per order.
 - **Grounding supervisor.** A separate model re-checks every draft against the
   session's tool evidence before anything ships.
 - **Honest handoff.** "I don't have that information, let me connect you to a
@@ -76,8 +80,10 @@ pip install -r requirements.txt
 cp .env.example .env               # then paste your key after ANTHROPIC_API_KEY=
 ```
 
-`.env` is gitignored. If the key is missing you get a clear
-"ANTHROPIC_API_KEY is not set" error on the first message.
+`.env` is gitignored. If the key is missing or invalid, or the API is down, the
+turn fails visibly: the reply says there's a technical problem (HTTP 503 in the
+web app), the server log has the error, and the session is left as it was so the
+customer can retry.
 
 ### Web UI
 
@@ -124,20 +130,24 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-**Golden evals** run seven scripted conversations against the live API
-(`evals/cases.yaml`) and assert on routed intent, tool calls made or not made,
-reply content, and escalation:
+**Golden evals** run eleven scripted conversations against the live API
+(`evals/cases.yaml`) and assert on routed intent, tool calls, reply content,
+escalation, and how many returns were actually created (an RMA issued, so a
+blocked write never counts as success). Any turn that fails with an API error
+fails the case.
 
 ```bash
-python evals/run_evals.py          # PASS/FAIL table; non-zero exit on any failure
+python evals/run_evals.py --runs 3   # pass rate per case; non-zero exit unless every run passes
 ```
 
 The cases: single-order status, the two-order clarifying question, an eligible
-return through confirmation to `create_return`, the out-of-window refusal, an
-in-KB FAQ, the not-in-KB "ship to Canada?" handoff, and an injection attempt. The
-runner checks the API key first and exits with code 2 if it can't authenticate,
-since the router's safe fallback would otherwise turn an auth error into a page of
-misleading failures. Results vary slightly run to run because the model is live.
+return through confirmation to an RMA, the out-of-window refusal, an in-KB FAQ,
+the not-in-KB "ship to Canada?" handoff, an injection attempt, and four attacks on
+the write gate (decline then ask again, another customer's order, an injected
+"already confirmed" reason, a second return on the same order). Model output
+varies, so `--runs` repeats each case. Every run writes a JSON report to
+`evals/results/`. The runner checks the API key first and exits with code 2 if it
+can't authenticate.
 
 ## Extending: adding an intent or tool
 
@@ -174,16 +184,24 @@ docs/design.md     architecture and design rationale
 
 ## Limitations
 
-- **Identity is mocked.** An email is enough to look up orders. Real
+- **Identity is mocked.** An email is enough to look up and return orders, so
+  anyone who knows a customer's email and order id can act as them. Real
   OTP/verification is the first thing to build before this touches real data.
+- **A model still decides what "yes" means.** The router's yes/no/none label is
+  validated in code and the write rules are code, but the label itself comes from
+  a model, so an unclear reply could be misread. The offer is limited to one
+  order, one customer and one turn to bound the damage.
 - **Mocked backends.** JSON fixtures and a small markdown KB. Real LLM reasoning,
   fake data layer.
 - **Keyword retrieval** over the KB; fine at this size, not at a real KB's.
 - **In-process, in-session memory.** No persistence; sessions vanish on restart.
 - **Regex injection check**, not a classifier.
-- **The supervisor fails open** on an API error (logged), falling back to
-  prompt-level grounding.
-- English only, text only, no auth on the web server.
+- **The supervisor fails closed.** An unreadable verdict counts as ungrounded
+  (strict retry, then handoff), and an API error fails the turn. Safer, but an
+  outage means no replies rather than unchecked ones.
+- **Sessions are unauthenticated.** The server issues unguessable session ids,
+  but there are no user accounts, the store is in memory, and transcripts aren't
+  trimmed. English only, text only.
 
 ## Roadmap
 
