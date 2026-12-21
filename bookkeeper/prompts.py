@@ -44,6 +44,12 @@ Also extract any slots present anywhere in the conversation:
 - order_id: an order id like ORD-1001, if stated.
 - return_reason: the reason for a return, if stated.
 
+Also set confirmation, about the LATEST customer message only:
+- "yes": it clearly agrees to go ahead with a return the assistant just offered
+  (e.g. "yes", "go ahead", "please do").
+- "no": it declines or hesitates ("no", "wait", "not yet", "actually never mind").
+- "none": anything else, including when no return was just offered.
+
 Use "" (empty string) for any slot not present. Give a confidence in [0,1] for
 the intent. When the latest message is a short reply that continues an ongoing
 flow (e.g. just an email, or picking one of several orders), keep the intent of
@@ -59,6 +65,7 @@ ROUTER_SCHEMA = {
             "enum": ["order_status", "return_refund", "faq", "clarify", "out_of_scope"],
         },
         "confidence": {"type": "number"},
+        "confirmation": {"type": "string", "enum": ["yes", "no", "none"]},
         "slots": {
             "type": "object",
             "additionalProperties": False,
@@ -70,7 +77,7 @@ ROUTER_SCHEMA = {
             "required": ["email", "order_id", "return_reason"],
         },
     },
-    "required": ["intent", "confidence", "slots"],
+    "required": ["intent", "confidence", "confirmation", "slots"],
 }
 
 # Per-intent operating procedures. Appended to GLOBAL_SYSTEM.
@@ -94,8 +101,8 @@ Operating procedure for RETURN / REFUND:
    return. If the customer pushes back, offer to connect them with a human.
 5. If eligible, restate the item and refund estimate and ask the customer to
    confirm they want to proceed.
-6. Only after the customer explicitly confirms (a clear yes), call create_return,
-   then share the RMA and refund next steps.
+6. Do not call create_return unless the system tells you the customer has
+   confirmed. Then call it for that order and share the RMA and refund next steps.
 """,
     "faq": """\
 Operating procedure for FAQ / POLICY:

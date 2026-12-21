@@ -20,9 +20,15 @@ class SessionState:
     messages: list[dict] = field(default_factory=list)
     # The intent of the flow currently in progress (for slot-filling follow-ups).
     last_intent: Optional[str] = None
-    # Set once an eligible return has been proposed and is awaiting confirmation:
-    # {"order_id": ..., "reason": ...}. Gates the create_return write.
+    # Number of customer turns handled so far.
+    turn: int = 0
+    # An eligible return offered to the customer and awaiting their answer:
+    # {"order_id": ..., "turn": <turn it was offered on>}. It lives for one turn:
+    # the next customer message either confirms it or closes it.
     proposed_return: Optional[dict] = None
+    # Set for the current turn only, when the customer's message confirmed the
+    # pending offer. The create_return gate allows exactly this order.
+    confirmed_return: Optional[dict] = None
     # Tool results accumulated across the session. The supervisor grounds against
     # this (not just the current turn) so facts a tool established on an earlier
     # turn — e.g. item/price from find_orders — still count as grounded.

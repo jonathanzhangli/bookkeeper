@@ -26,6 +26,7 @@ CLARIFY_MSG = (
 
 def _finish_simple(state: SessionState, intent: str, confidence: float, reply: str) -> dict:
     """Emit a tool-free reply (clarify / decline) that is grounded by definition."""
+    state.confirmed_return = None
     state.messages.append({"role": "assistant", "content": reply})
     return {
         "reply": reply,
@@ -38,34 +39,46 @@ def _finish_simple(state: SessionState, intent: str, confidence: float, reply: s
     }
 
 
-def update_return_gate(state: SessionState, evidence: list[dict]) -> None:
-    """Maintain the confirm-gate flag from this turn's tool results.
+def resolve_confirmation(state: SessionState, confirmation: str) -> None:
+    """Decide, in code, whether this turn may write.
 
-    A successful ``create_return`` clears the proposal (re-gating any future
-    write); an eligible ``check_return_eligibility`` result opens one, which the
-    customer must confirm on a later turn.
+    A pending offer lives for exactly one turn. If the customer's message is a
+    clear yes (the router's ``confirmation`` field) and the offer was made on the
+    previous turn, this turn may create that one return. Anything else (a no, a
+    hesitation, a new topic, or a stale offer) closes the offer, so a later
+    unrelated turn can never trigger the write.
     """
-    for item in evidence:
-        if item["tool"] == "create_return" and "rma" in item["result"]:
-            state.proposed_return = None  # write done; re-gate any future return
-            return
+    proposed, state.proposed_return, state.confirmed_return = state.proposed_return, None, None
+    if proposed and confirmation == "yes" and proposed["turn"] == state.turn - 1:
+        state.confirmed_return = proposed
+
+
+def update_return_gate(state: SessionState, evidence: list[dict], escalated: bool = False) -> None:
+    """Record a new offer from this turn's tool results, after the turn is answered.
+
+    An eligible ``check_return_eligibility`` result opens an offer for the next
+    turn to confirm, unless a return was created this turn or the turn was
+    escalated to a human (the customer never saw the offer).
+    """
+    state.confirmed_return = None  # confirmations never carry over to a later turn
+    if escalated or any(i["tool"] == "create_return" and "rma" in i["result"] for i in evidence):
+        return
     for item in evidence:
         if item["tool"] == "check_return_eligibility" and item["result"].get("eligible"):
-            state.proposed_return = {
-                "order_id": item["input"].get("order_id", ""),
-                "reason": state.slots.get("return_reason", ""),
-            }
+            state.proposed_return = {"order_id": item["input"].get("order_id", ""), "turn": state.turn}
             return
 
 
 def handle_turn(session_id: str, message: str) -> dict[str, Any]:
     """Process one customer message and return the structured turn result."""
     state = STORE.get_or_create(session_id)
+    state.turn += 1
     guard = guardrails.check_input(message)
     state.messages.append({"role": "user", "content": message})
 
     routed = route(state, message)
     state.merge_slots(routed["slots"])
+    resolve_confirmation(state, routed.get("confirmation", "none"))
     intent = routed["intent"]
     confidence = float(routed["confidence"])
 
@@ -112,7 +125,7 @@ def handle_turn(session_id: str, message: str) -> dict[str, Any]:
             verdict = {"grounded": True, "on_scope": True, "issues": "escalated"}
             status = "Escalated"
 
-    update_return_gate(state, evidence)
+    update_return_gate(state, evidence, escalated=(status == "Escalated"))
     state.messages.append({"role": "assistant", "content": draft})
 
     return {

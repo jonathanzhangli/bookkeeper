@@ -14,10 +14,10 @@ def system_for(intent: str, state: SessionState, injection: bool) -> str:
     if state.slots:
         known = ", ".join(f"{k}={v}" for k, v in state.slots.items())
         parts.append(f"Known so far this conversation: {known}.")
-    if intent == "return_refund" and state.proposed_return:
+    if intent == "return_refund" and state.confirmed_return:
         parts.append(
-            "The customer has already been asked to confirm this return. If their "
-            "latest message confirms, call create_return now."
+            f"The customer has confirmed the return of order "
+            f"{state.confirmed_return['order_id']}. Call create_return for that order now."
         )
     if injection:
         parts.append(prompts.INJECTION_NOTICE)
@@ -27,14 +27,16 @@ def system_for(intent: str, state: SessionState, injection: bool) -> str:
 def create_return_gate(state: SessionState) -> Callable[[dict], Optional[dict]]:
     """Confirm-gate for the only write.
 
-    Blocks ``create_return`` unless an eligible return was proposed on a prior
-    turn (``state.proposed_return``) and the call targets that same order. The
-    gate is plain code: it does not depend on the model following its prompt.
+    Blocks ``create_return`` unless the orchestrator recorded, for this turn, that
+    the customer confirmed an eligible return offered on the previous turn
+    (``state.confirmed_return``), and the call targets that same order. Whether
+    the customer said yes is decided in code from the router's structured
+    ``confirmation`` field, not by the handler model.
     Returns a callable that yields ``None`` to allow, or a substitute result.
     """
 
     def gate(args: dict) -> Optional[dict]:
-        proposed = state.proposed_return
+        proposed = state.confirmed_return
         if not proposed:
             print("[gate] create_return blocked: no confirmed proposal yet")
             return {

@@ -13,6 +13,7 @@ def test_normalize_valid_passthrough():
     assert out == {
         "intent": "order_status",
         "confidence": 0.92,
+        "confirmation": "none",
         "slots": {"email": "alice@example.com", "order_id": "ORD-1001", "return_reason": ""},
     }
 
@@ -69,3 +70,13 @@ def test_route_model_error_falls_back(monkeypatch, state):
     out = router.route(state, "Where is my order?")
     assert out["intent"] == "clarify"
     assert out["confidence"] == 0.0
+
+
+def test_confirmation_is_validated():
+    from bookkeeper.router import normalize
+
+    base = {"intent": "return_refund", "confidence": 0.9, "slots": {}}
+    assert normalize({**base, "confirmation": "yes"})["confirmation"] == "yes"
+    assert normalize({**base, "confirmation": "YES!!"})["confirmation"] == "none"
+    assert normalize(base)["confirmation"] == "none"
+

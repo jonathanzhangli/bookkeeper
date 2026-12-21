@@ -26,11 +26,12 @@ def _transcript(state: SessionState, latest: str) -> str:
 
 INTENTS = tuple(prompts.ROUTER_SCHEMA["properties"]["intent"]["enum"])
 SLOT_NAMES = tuple(prompts.ROUTER_SCHEMA["properties"]["slots"]["properties"])
+CONFIRMATIONS = tuple(prompts.ROUTER_SCHEMA["properties"]["confirmation"]["enum"])
 
 
 def _fallback() -> dict[str, Any]:
     """Safe default: a zero-confidence clarify, so the agent asks rather than guesses."""
-    return {"intent": "clarify", "confidence": 0.0, "slots": {k: "" for k in SLOT_NAMES}}
+    return {"intent": "clarify", "confidence": 0.0, "confirmation": "none", "slots": {k: "" for k in SLOT_NAMES}}
 
 
 def normalize(raw: Any) -> dict[str, Any]:
@@ -40,7 +41,8 @@ def normalize(raw: Any) -> dict[str, Any]:
     boundary between model output and control flow, so validate anyway: unknown
     intents fall back to ``clarify``, confidence is clamped to [0, 1], and slots
     are restricted to known names with string values (unknown keys dropped,
-    missing ones filled with ``""``).
+    missing ones filled with ``""``). Confirmation defaults to ``"none"``, so an
+    unexpected value can never count as a yes.
     """
     if not isinstance(raw, dict):
         return _fallback()
@@ -56,7 +58,10 @@ def normalize(raw: Any) -> dict[str, Any]:
     for key in SLOT_NAMES:
         value = raw_slots.get(key)
         slots[key] = value.strip() if isinstance(value, str) else ""
-    return {"intent": intent, "confidence": confidence, "slots": slots}
+    confirmation = raw.get("confirmation")
+    if confirmation not in CONFIRMATIONS:
+        confirmation = "none"
+    return {"intent": intent, "confidence": confidence, "confirmation": confirmation, "slots": slots}
 
 
 def route(state: SessionState, latest: str) -> dict[str, Any]:
@@ -79,5 +84,5 @@ def route(state: SessionState, latest: str) -> dict[str, Any]:
 
     result = normalize(raw)
     print(f"[router] intent={result['intent']} confidence={result['confidence']:.2f} "
-          f"slots={result['slots']}")
+          f"confirmation={result['confirmation']} slots={result['slots']}")
     return result

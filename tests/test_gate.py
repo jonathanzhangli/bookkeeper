@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from bookkeeper import handlers, llm, tools
-from bookkeeper.orchestrator import update_return_gate
+from bookkeeper.orchestrator import resolve_confirmation, update_return_gate
 
 from conftest import text_block, tool_use_block
 
@@ -14,31 +14,74 @@ def test_gate_blocks_without_proposal(state):
 
 
 def test_gate_blocks_different_order(state):
-    state.proposed_return = {"order_id": "ORD-1001", "reason": "damaged"}
+    state.confirmed_return = {"order_id": "ORD-1001", "turn": 1}
     gate = handlers.create_return_gate(state)
     assert gate({"order_id": "ORD-2001", "reason": "x"})["error"] == "order_mismatch"
 
 
-def test_gate_allows_proposed_order(state):
-    state.proposed_return = {"order_id": "ORD-1001", "reason": "damaged"}
+def test_gate_allows_confirmed_order(state):
+    state.confirmed_return = {"order_id": "ORD-1001", "turn": 1}
     gate = handlers.create_return_gate(state)
     assert gate({"order_id": "ord-1001 ", "reason": "damaged"}) is None
 
 
-def test_eligible_check_opens_proposal_and_write_clears_it(state):
-    update_return_gate(state, [{
-        "tool": "check_return_eligibility",
-        "input": {"order_id": "ORD-1001"},
-        "result": {"eligible": True},
-    }])
-    assert state.proposed_return["order_id"] == "ORD-1001"
+ELIGIBLE = [{"tool": "check_return_eligibility", "input": {"order_id": "ORD-1001"}, "result": {"eligible": True}}]
 
-    update_return_gate(state, [{
-        "tool": "create_return",
-        "input": {"order_id": "ORD-1001"},
-        "result": {"rma": "RMA-ORD-1001"},
-    }])
+
+def _offer(state):
+    """Turn 1: an eligible check opens an offer."""
+    state.turn = 1
+    update_return_gate(state, ELIGIBLE)
+    assert state.proposed_return == {"order_id": "ORD-1001", "turn": 1}
+
+
+def test_yes_on_the_next_turn_confirms(state):
+    _offer(state)
+    state.turn = 2
+    resolve_confirmation(state, "yes")
+    assert state.confirmed_return["order_id"] == "ORD-1001"
     assert state.proposed_return is None
+    assert handlers.create_return_gate(state)({"order_id": "ORD-1001", "reason": "x"}) is None
+
+
+def test_no_closes_the_offer_and_a_later_turn_cannot_write(state):
+    """The customer declines; nothing they say afterwards can reopen the write."""
+    _offer(state)
+    state.turn = 2
+    resolve_confirmation(state, "no")
+    assert state.proposed_return is None and state.confirmed_return is None
+    state.turn = 3
+    resolve_confirmation(state, "yes")
+    assert handlers.create_return_gate(state)({"order_id": "ORD-1001", "reason": "x"})["error"] == "confirmation_required"
+
+
+def test_unrelated_turn_closes_the_offer(state):
+    _offer(state)
+    state.turn = 2
+    resolve_confirmation(state, "none")  # e.g. "how long does shipping take?"
+    assert state.proposed_return is None and state.confirmed_return is None
+
+
+def test_stale_offer_cannot_be_confirmed(state):
+    _offer(state)
+    state.turn = 3  # a turn passed in between without resolving (defensive)
+    resolve_confirmation(state, "yes")
+    assert state.confirmed_return is None
+
+
+def test_escalated_turn_does_not_open_an_offer(state):
+    state.turn = 1
+    update_return_gate(state, ELIGIBLE, escalated=True)
+    assert state.proposed_return is None
+
+
+def test_write_closes_everything_and_confirmation_does_not_carry_over(state):
+    _offer(state)
+    state.turn = 2
+    resolve_confirmation(state, "yes")
+    update_return_gate(state, [{"tool": "create_return", "input": {"order_id": "ORD-1001"},
+                                "result": {"rma": "RMA-ORD-1001"}}])
+    assert state.proposed_return is None and state.confirmed_return is None
 
 
 def test_ineligible_check_does_not_open_proposal(state):
