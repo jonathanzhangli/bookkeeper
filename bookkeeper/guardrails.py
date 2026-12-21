@@ -35,7 +35,6 @@ class GuardResult:
     """Outcome of the input guardrails."""
 
     injection: bool
-    note: str  # extra system-prompt text to append (empty if nothing to add)
 
 
 def check_input(message: str) -> GuardResult:
@@ -43,4 +42,4 @@ def check_input(message: str) -> GuardResult:
     injection = bool(_INJECTION_RE.search(message or ""))
     if injection:
         print(f"[guardrail] possible injection detected in: {message!r}")
-    return GuardResult(injection=injection, note="")
+    return GuardResult(injection=injection)

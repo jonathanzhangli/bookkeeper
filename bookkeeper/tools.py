@@ -24,7 +24,6 @@ def _load_json(name: str) -> Any:
 
 
 _ORDERS: list[dict] = _load_json("orders.json")
-_CUSTOMERS: list[dict] = _load_json("customers.json")
 _ORDERS_BY_ID: dict[str, dict] = {o["order_id"]: o for o in _ORDERS}
 
 _ticket_seq = itertools.count(1)

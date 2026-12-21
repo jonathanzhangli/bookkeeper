@@ -1,4 +1,4 @@
-anthropic>=0.40
+anthropic>=2.22  # output_config (structured outputs); tested with 2.22-2.23
 fastapi>=0.110
 uvicorn>=0.27
 pydantic>=2.6

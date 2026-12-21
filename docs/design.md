@@ -162,7 +162,7 @@ rule missed.
 
 ## 7. Data and evals
 
-- **Mocked backends:** `data/orders.json`, `data/customers.json`, and a markdown KB
+- **Mocked backends:** `data/orders.json` and a markdown KB
   `data/policies.md`. The fixtures are chosen to exercise each path: Alice's two
   orders force the clarifying question; `ORD-1001` (delivered 5 days ago) is
   return-eligible; `ORD-2001` (45 days) is the out-of-window refusal; `ORD-1002`
