@@ -61,13 +61,28 @@ def complete_json(model: str, system: str, user: str, schema: dict) -> dict:
     return json.loads(text_of(resp.content))
 
 
-def complete_text(model: str, system: str, messages: list[dict], max_tokens: int = MAX_TOKENS) -> str:
-    """Single text completion over an existing message list, with no tools."""
+def complete_text(
+    model: str,
+    system: str,
+    messages: list[dict],
+    max_tokens: int = MAX_TOKENS,
+    tools: Optional[list[dict]] = None,
+) -> str:
+    """Single text completion over an existing message list, never calling a tool.
+
+    Pass ``tools`` when ``messages`` contains tool_use / tool_result blocks: the
+    definitions are sent with ``tool_choice: none``, so the model can read that
+    history but must answer in text.
+    """
+    kwargs: dict[str, Any] = {}
+    if tools:
+        kwargs = {"tools": tools, "tool_choice": {"type": "none"}}
     resp = client().messages.create(
         model=model,
         max_tokens=max_tokens,
         system=system,
         messages=messages,
+        **kwargs,
     )
     return text_of(resp.content)
 

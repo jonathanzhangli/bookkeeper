@@ -131,6 +131,22 @@ def test_failed_turn_is_reported_and_rolled_back(monkeypatch):
     assert state.messages == [] and state.turn == 0
 
 
+def test_strict_retry_sends_tool_definitions(fake_client, monkeypatch):
+    """The retry transcript holds tool blocks, so tools must be sent with tool_choice none."""
+    seen = {}
+    monkeypatch.setattr(orchestrator, "route", _route("faq"))
+    verdicts = iter([{"grounded": False, "on_scope": True}, {"grounded": True, "on_scope": True}])
+    monkeypatch.setattr(supervisor, "check", lambda d, e: next(verdicts))
+    monkeypatch.setattr(llm, "complete_text", lambda *a, **k: seen.update(k) or "Grounded answer.")
+    fake_client(
+        ("tool_use", [tool_use_block("search_policies", {"query": "shipping"})]),
+        ("end_turn", [text_block("Ships in 2 days.")]),
+    )
+    out = orchestrator.handle_turn("t", "how long is shipping?")
+    assert out["reply"] == "Grounded answer."
+    assert {t["name"] for t in seen["tools"]} == {"search_policies", "escalate_to_human"}
+
+
 def test_supervisor_fails_closed_on_unreadable_verdict(monkeypatch):
     import json as _json
 

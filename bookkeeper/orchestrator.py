@@ -142,7 +142,12 @@ def _handle_turn(state: SessionState, message: str) -> dict[str, Any]:
     status = "Grounded"
     if not (verdict["grounded"] and verdict["on_scope"]):
         strict_system = handlers.system_for(intent, state, guard.injection) + prompts.STRICT_RETRY
-        retry = llm.complete_text(llm.HANDLER_MODEL, strict_system, state.messages)
+        # The transcript holds this turn's tool_use/tool_result blocks, which the API
+        # only accepts alongside tool definitions; tool_choice none keeps it text-only.
+        retry = llm.complete_text(
+            llm.HANDLER_MODEL, strict_system, state.messages,
+            tools=tools.schemas_for(prompts.INTENT_TOOLS[intent]),
+        )
         verdict_retry = supervisor.check(retry, state.evidence)
         if verdict_retry["grounded"] and verdict_retry["on_scope"]:
             draft, verdict = retry, verdict_retry
