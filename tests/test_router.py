@@ -1,6 +1,10 @@
 """Router output parsing and its safe fallbacks."""
 from __future__ import annotations
 
+import json
+
+import pytest
+
 from bookkeeper import llm, router
 
 
@@ -62,14 +66,24 @@ def test_route_uses_model_output(monkeypatch, state):
     assert "email=alice@example.com" in seen["user"]
 
 
-def test_route_model_error_falls_back(monkeypatch, state):
-    def boom(**_):
-        raise RuntimeError("network down")
+def test_route_malformed_output_falls_back(monkeypatch, state):
+    def garbled(**_):
+        raise json.JSONDecodeError("Expecting value", "not json", 0)
 
-    monkeypatch.setattr(llm, "complete_json", boom)
+    monkeypatch.setattr(llm, "complete_json", garbled)
     out = router.route(state, "Where is my order?")
     assert out["intent"] == "clarify"
     assert out["confidence"] == 0.0
+
+
+def test_route_lets_api_errors_through(monkeypatch, state):
+    """A missing key or outage must not turn into a healthy-looking clarify reply."""
+    def boom(**_):
+        raise RuntimeError("ANTHROPIC_API_KEY is not set")
+
+    monkeypatch.setattr(llm, "complete_json", boom)
+    with pytest.raises(RuntimeError):
+        router.route(state, "Where is my order?")
 
 
 def test_confirmation_is_validated():

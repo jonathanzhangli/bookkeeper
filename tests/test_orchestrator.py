@@ -118,3 +118,25 @@ def test_end_to_end_other_customers_order_is_refused(fake_client, monkeypatch):
     out = orchestrator.handle_turn("t", "yes")
     assert out["tool_calls"][0]["result"]["error"] == "confirmation_required"
 
+
+def test_failed_turn_is_reported_and_rolled_back(monkeypatch):
+    """An API failure mid-turn: status Error, no fake reply, and the session is as it was."""
+    def outage(**_):
+        raise RuntimeError("529 overloaded")
+
+    monkeypatch.setattr(llm, "complete_json", outage)
+    state = STORE.get_or_create("t")
+    out = orchestrator.handle_turn("t", "where is my order?")
+    assert out["status"] == "Error" and out["reply"] == orchestrator.ERROR_MSG
+    assert state.messages == [] and state.turn == 0
+
+
+def test_supervisor_fails_closed_on_unreadable_verdict(monkeypatch):
+    import json as _json
+
+    def garbled(**_):
+        raise _json.JSONDecodeError("Expecting value", "x", 0)
+
+    monkeypatch.setattr(llm, "complete_json", garbled)
+    assert supervisor.check("Ships to Canada.", [])["grounded"] is False
+

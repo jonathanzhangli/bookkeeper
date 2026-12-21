@@ -5,6 +5,7 @@ web UI both render.
 """
 from __future__ import annotations
 
+import copy
 from typing import Any
 
 from . import guardrails, handlers, llm, prompts, supervisor, tools
@@ -17,6 +18,10 @@ CONFIDENCE_THRESHOLD = 0.6
 DECLINE_MSG = (
     "I'm sorry, but I can only help with Bookly orders, returns and refunds, and "
     "store policies. Is there something along those lines I can help you with?"
+)
+ERROR_MSG = (
+    "Sorry, I'm having a technical problem and couldn't complete that. Please try "
+    "again in a moment."
 )
 CLARIFY_MSG = (
     "Happy to help! Are you asking about an order's status, a return or refund, or "
@@ -74,8 +79,37 @@ def update_return_gate(state: SessionState, evidence: list[dict], escalated: boo
 
 
 def handle_turn(session_id: str, message: str) -> dict[str, Any]:
-    """Process one customer message and return the structured turn result."""
+    """Process one customer message and return the structured turn result.
+
+    If a model call fails (outage, missing or invalid key), the session is rolled
+    back to how it was before the message, so the customer can simply retry, and
+    the result has status "Error" instead of a reply that looks healthy.
+    """
     state = STORE.get_or_create(session_id)
+    snapshot = copy.deepcopy(
+        {k: getattr(state, k) for k in ("messages", "slots", "turn", "last_intent", "proposed_return", "evidence")}
+    )
+    try:
+        return _handle_turn(state, message)
+    except Exception as exc:
+        print(f"[orchestrator] turn failed, session rolled back: {type(exc).__name__}: {exc}")
+        for key, value in snapshot.items():
+            setattr(state, key, value)
+        state.confirmed_return = None
+        return {
+            "reply": ERROR_MSG,
+            "intent": None,
+            "confidence": 0.0,
+            "tool_calls": [],
+            "supervisor": {"grounded": False, "on_scope": True},
+            "status": "Error",
+            "error": type(exc).__name__,
+            "slots": dict(state.slots),
+        }
+
+
+def _handle_turn(state: SessionState, message: str) -> dict[str, Any]:
+    """One turn, assuming every model call succeeds (handle_turn deals with failures)."""
     state.turn += 1
     guard = guardrails.check_input(message)
     state.messages.append({"role": "user", "content": message})

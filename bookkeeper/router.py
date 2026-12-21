@@ -1,6 +1,7 @@
 """Intent router: one structured LLM call -> {intent, confidence, slots}."""
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -85,6 +86,10 @@ def route(state: SessionState, latest: str) -> dict[str, Any]:
     Returns ``{"intent": str, "confidence": float, "slots": dict}``. On any
     failure, falls back to a low-confidence ``clarify`` so the orchestrator asks
     one focused question rather than guessing.
+
+    Only malformed output falls back. API and configuration errors (no key, auth,
+    outage) propagate, so the orchestrator reports them instead of a fake
+    "Grounded" clarifying reply.
     """
     try:
         raw = llm.complete_json(
@@ -93,8 +98,8 @@ def route(state: SessionState, latest: str) -> dict[str, Any]:
             user=_transcript(state, latest),
             schema=prompts.ROUTER_SCHEMA,
         )
-    except Exception as exc:  # network / parse failure -> safe fallback
-        print(f"[router] error, defaulting to clarify: {exc}")
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:  # malformed output -> safe fallback
+        print(f"[router] unparseable output, defaulting to clarify: {exc}")
         return _fallback()
 
     result = normalize(raw)

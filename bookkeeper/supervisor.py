@@ -21,9 +21,10 @@ def _format_evidence(evidence: list[dict]) -> str:
 def check(draft: str, evidence: list[dict]) -> dict:
     """Return ``{"grounded": bool, "on_scope": bool, "issues": str}`` for a draft.
 
-    Fails open to a passing verdict only on grounding (so the assistant still
-    replies) but logs the error; scope defaults to True as well. A real outage
-    would be visible in the logs.
+    Fails closed. Malformed checker output counts as ungrounded, so the draft
+    goes through the strict retry and, failing that, a handoff to a human. API
+    errors propagate, so the orchestrator reports the turn as failed instead of
+    shipping a reply nobody checked.
     """
     user = (
         f"DRAFT reply:\n{draft}\n\n"
@@ -36,9 +37,11 @@ def check(draft: str, evidence: list[dict]) -> dict:
             user=user,
             schema=prompts.SUPERVISOR_SCHEMA,
         )
-    except Exception as exc:
-        print(f"[supervisor] error, passing through: {exc}")
-        return {"grounded": True, "on_scope": True, "issues": f"checker error: {exc}"}
+    except (json.JSONDecodeError, KeyError, TypeError) as exc:
+        print(f"[supervisor] unparseable verdict, treating draft as ungrounded: {exc}")
+        return {"grounded": False, "on_scope": True, "issues": f"checker output unreadable: {exc}"}
+    if not isinstance(verdict.get("grounded"), bool) or not isinstance(verdict.get("on_scope"), bool):
+        return {"grounded": False, "on_scope": True, "issues": "checker verdict missing fields"}
 
     print(f"[supervisor] grounded={verdict['grounded']} on_scope={verdict['on_scope']} "
           f"issues={verdict['issues']!r}")
