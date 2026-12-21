@@ -86,6 +86,12 @@ def handle_turn(session_id: str, message: str) -> dict[str, Any]:
     the result has status "Error" instead of a reply that looks healthy.
     """
     state = STORE.get_or_create(session_id)
+    with state.lock:
+        return _handle_turn_safely(state, message)
+
+
+def _handle_turn_safely(state: SessionState, message: str) -> dict[str, Any]:
+    """Run one turn; on a model failure, restore the session and report an error."""
     snapshot = copy.deepcopy(
         {k: getattr(state, k) for k in ("messages", "slots", "turn", "last_intent", "proposed_return", "evidence")}
     )

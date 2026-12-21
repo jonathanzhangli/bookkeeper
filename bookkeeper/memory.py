@@ -5,6 +5,8 @@ see the README).
 """
 from __future__ import annotations
 
+import secrets
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -33,6 +35,8 @@ class SessionState:
     # this (not just the current turn) so facts a tool established on an earlier
     # turn — e.g. item/price from find_orders — still count as grounded.
     evidence: list[dict] = field(default_factory=list)
+    # Serializes turns in one session: the web server handles requests on a thread pool.
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def merge_slots(self, new: dict[str, Any]) -> None:
         """Merge extracted slots, never overwriting a filled slot with an empty one."""
@@ -42,20 +46,34 @@ class SessionState:
 
 
 class SessionStore:
-    """A trivial in-memory store of SessionState keyed by session id."""
+    """An in-memory, thread-safe store of SessionState keyed by session id."""
 
     def __init__(self) -> None:
         self._sessions: dict[str, SessionState] = {}
+        self._lock = threading.Lock()
+
+    def create(self) -> str:
+        """Start a session with a server-generated, unguessable id (used by the web app)."""
+        session_id = secrets.token_urlsafe(16)
+        with self._lock:
+            self._sessions[session_id] = SessionState(session_id=session_id)
+        return session_id
+
+    def exists(self, session_id: str) -> bool:
+        with self._lock:
+            return session_id in self._sessions
 
     def get_or_create(self, session_id: str) -> SessionState:
-        """Return the state for ``session_id``, creating it on first use."""
-        if session_id not in self._sessions:
-            self._sessions[session_id] = SessionState(session_id=session_id)
-        return self._sessions[session_id]
+        """Return the state for ``session_id``, creating it on first use (CLI, evals, tests)."""
+        with self._lock:
+            if session_id not in self._sessions:
+                self._sessions[session_id] = SessionState(session_id=session_id)
+            return self._sessions[session_id]
 
     def reset(self, session_id: str) -> None:
         """Drop a session (used by the CLI / tests for a fresh conversation)."""
-        self._sessions.pop(session_id, None)
+        with self._lock:
+            self._sessions.pop(session_id, None)
 
 
 # Process-wide store shared by the orchestrator.

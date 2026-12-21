@@ -386,7 +386,15 @@
   </div>
 </div>
 <script>
-  const sessionId = "web-" + Math.random().toString(36).slice(2);
+  let sessionId = null;  // issued by the server on the first message (POST /session)
+  async function ensureSession() {
+    if (!sessionId) {
+      const resp = await fetch("/session", { method: "POST" });
+      if (!resp.ok) throw new Error("could not start a session");
+      sessionId = (await resp.json()).session_id;
+    }
+    return sessionId;
+  }
   const log = document.getElementById("log");
   const trace = document.getElementById("trace");
   const form = document.getElementById("form");
@@ -447,9 +455,9 @@
     if (trace.querySelector(".empty")) trace.innerHTML = "";
     const box = document.createElement("div");
     box.className = "turn";
-    const chip = r.status === "Escalated" ? "escalated" : "grounded";
-    let html = `<div class="row"><span class="tag">intent: ${esc(r.intent)}</span>` +
-               `<span class="tag">conf ${r.confidence.toFixed(2)}</span>` +
+    const chip = r.status === "Grounded" ? "grounded" : "escalated";  // Escalated and Error both stand out
+    let html = `<div class="row"><span class="tag">intent: ${esc(r.intent ?? "none")}</span>` +
+               `<span class="tag">conf ${Number(r.confidence || 0).toFixed(2)}</span>` +
                `<span class="chip ${chip}">${esc(r.status)}</span></div>`;
     if (r.tool_calls.length) {
       for (const c of r.tool_calls) {
@@ -476,12 +484,17 @@
       const resp = await fetch("/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: sessionId, message: msg }),
+        body: JSON.stringify({ session_id: await ensureSession(), message: msg }),
       });
-      const data = await resp.json();
+      const data = await resp.json().catch(() => ({}));
       typing.remove();
-      addMsg(data.reply, "bot");
-      addTrace(data);
+      if (resp.status === 404) sessionId = null;  // server restarted: start a new session next time
+      if (data.reply) {
+        addMsg(data.reply, "bot");  // includes the 503 "technical problem" reply
+        addTrace(data);
+      } else {
+        addMsg("Something went wrong. Please try again.", "bot");
+      }
     } catch (err) {
       typing.remove();
       addMsg("Something went wrong reaching the server.", "bot");
